@@ -126,9 +126,9 @@ and this project adheres to [Semantic Versioning](http://semver.org/).
 
 - **Every package targets `net11.0`**; consumers build with the
   .NET 11 SDK. This library leads the family's move to .NET 11.
-- Toolchain refresh: .NET SDK 11.0.100 (the wasm smoke builds on the same pin), MSTest
-  4.5.2, Microsoft.Testing.Extensions 2.5.2, code coverage 18.12.0, CsCheck 5.0.1,
-  Microsoft.Sbom.Targets 4.1.13, the diagnostics local tools 10.0.750501, `dotnet-stryker` 5.0.0
+- Toolchain refresh: .NET SDK 11.0.101 (the wasm smoke builds on the same pin), MSTest
+  4.5.3, Microsoft.Testing.Extensions 2.5.3, code coverage 18.12.0, CsCheck 5.0.2,
+  Microsoft.Sbom.Targets 4.1.13, the diagnostics local tools 10.0.750501, `dotnet-stryker` 5.2.0
   for mutation testing, and harden-runner v2.22.4. Code-style rules are enforced in the build and
   the MSTest analyzers run in `All` mode.
 - Package `Lumoin.Base.Sodium` is retired: its guarded-memory backing (`SodiumBacking`,
