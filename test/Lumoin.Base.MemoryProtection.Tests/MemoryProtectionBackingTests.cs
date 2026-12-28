@@ -11,27 +11,26 @@ namespace Lumoin.Base.MemoryProtection.Tests;
 /// Behavioral tests for <see cref="MemoryProtectionBacking"/>: argument validation, allocation,
 /// disposal, pinning, and <see cref="BaseMemoryPool"/> integration (both
 /// <see cref="NativeRentMode.PerRentIsolated"/> and <see cref="NativeRentMode.ProtectedSlab"/>)
-/// against the real OS locking mechanism (<c>VirtualLock</c>/<c>mlock</c>). Unlike the Sodium
-/// suite, every test here runs unconditionally: <see cref="MemoryProtectionBacking.IsSupported"/>
-/// is true on every CI leg (ubuntu/windows/macos/ubuntu-arm) and on every desktop host, so there
-/// is no graceful-skip machinery to model.
+/// against the real OS locking mechanism (<c>VirtualLock</c>/<c>mlock</c>). Every test here runs
+/// unconditionally: <see cref="MemoryProtectionBacking.IsSupported"/> is true on every desktop host.
 /// </summary>
 [TestClass]
 public sealed class MemoryProtectionBackingTests
 {
+    /// <summary>The context of the running test.</summary>
     public TestContext TestContext { get; set; } = null!;
 
 
+    /// <summary><see cref="MemoryProtectionBacking.IsSupported"/> is true on a desktop host.</summary>
     [TestMethod]
     public void IsSupportedIsTrueOnThisPlatform()
     {
-        //Every CI leg and every desktop host has a supported locking mechanism, so this holds
-        //unconditionally — unlike SodiumBacking.IsAvailable, which probes for an optional native
-        //library that may not be present.
+        //Every desktop host has a supported locking mechanism, so this holds unconditionally.
         Assert.IsTrue(MemoryProtectionBacking.IsSupported, "This platform should have a supported memory-locking mechanism.");
     }
 
 
+    /// <summary><c>Allocate</c> rejects a zero size and a negative size.</summary>
     [TestMethod]
     public void AllocateRejectsNonPositiveSizes()
     {
@@ -40,26 +39,30 @@ public sealed class MemoryProtectionBackingTests
     }
 
 
+    /// <summary>
+    /// An allocation has exactly the requested length, is zeroed when handed out, and is writable and
+    /// readable at its first and last byte.
+    /// </summary>
     [TestMethod]
     public void AllocateReturnsExactSizeZeroedAndUsable()
     {
-        //Sizes stay small on purpose: tests run method-parallel ([assembly: Parallelize] is
+        //The sizes are small because tests run method-parallel ([assembly: Parallelize] is
         //method-scoped) and every allocation locks whole pages against the platform budget
         //(RLIMIT_MEMLOCK, the Windows working-set quota), so the
         //suite's worst-case concurrent locked footprint must sit far below common defaults. The
-        //strict InsufficientMemoryException budget-exhaustion path is deliberately NOT provoked
-        //here — quotas are environment-dependent and a test that locks megabytes would be flaky.
+        //strict InsufficientMemoryException budget-exhaustion path is not provoked here: quotas are
+        //environment-dependent.
         int[] sizes = [1, 16, 32, 64, 4095, 4096, 4097, 16384];
 
         foreach(int size in sizes)
         {
             using var owner = MemoryProtectionBacking.Allocate(size);
-            Assert.HasCount(size, owner.Memory, $"Allocate({size}) should return exactly {size} bytes.");
+            Assert.HasCount(size, owner.Memory, $"An allocation of size '{size}' should return exactly '{size}' bytes.");
 
             //Fresh native memory is uninitialized; MemoryProtectionBacking must hand out zeroed
-            //bytes regardless, so check this BEFORE writing anything.
+            //bytes regardless, so this is checked before anything is written.
             int firstNonZero = owner.Memory.Span.IndexOfAnyExcept((byte)0);
-            Assert.IsLessThan(0, firstNonZero, $"Allocate({size}) should hand out memory zeroed on handout (first non-zero at {firstNonZero}).");
+            Assert.IsLessThan(0, firstNonZero, $"An allocation of size '{size}' should hand out zeroed memory (first non-zero at '{firstNonZero}').");
 
             owner.Memory.Span.Fill(0xAB);
             Assert.AreEqual<byte>(0xAB, owner.Memory.Span[0], "First byte should be writable and readable.");
@@ -68,13 +71,15 @@ public sealed class MemoryProtectionBackingTests
     }
 
 
+    /// <summary>Two live allocations of the same size do not share memory.</summary>
     [TestMethod]
     public void AllocationsAreIndependent()
     {
-        //Mirrors AllocationsAreIndependent in SodiumBackingTests: two live locked allocations of
-        //the same size must be backed by distinct memory, never aliasing. Page-granular allocation
-        //(see MemoryProtectionBacking.Allocate) is exactly what makes this hold: POSIX mlock/munlock
-        //are not reference counted, so sharing a page would silently unlock the other allocation.
+        //Two live locked allocations of the same size must be backed by distinct memory, never
+        //aliasing, as AllocationsAreIndependent in SodiumBackingTests holds for guarded allocations.
+        //Page-granular allocation (see MemoryProtectionBacking.Allocate) makes this hold: POSIX
+        //mlock/munlock are not reference counted, so sharing a page would unlock the other
+        //allocation.
         using var a = MemoryProtectionBacking.Allocate(32);
         using var b = MemoryProtectionBacking.Allocate(32);
 
@@ -86,6 +91,7 @@ public sealed class MemoryProtectionBackingTests
     }
 
 
+    /// <summary>A second <c>Dispose</c> of an owner does not throw.</summary>
     [TestMethod]
     public void DisposeIsIdempotent()
     {
@@ -99,6 +105,9 @@ public sealed class MemoryProtectionBackingTests
     }
 
 
+    /// <summary>
+    /// A disposed owner throws <see cref="ObjectDisposedException"/> from <c>Memory</c> and from <c>Pin</c>.
+    /// </summary>
     [TestMethod]
     public void MemoryAccessAfterDisposeThrows()
     {
@@ -114,6 +123,10 @@ public sealed class MemoryProtectionBackingTests
     }
 
 
+    /// <summary>
+    /// <c>Pin</c> rejects a negative element index and one past the length, and accepts zero and the
+    /// length itself.
+    /// </summary>
     [TestMethod]
     public void PinBoundsAreValidated()
     {
@@ -133,6 +146,7 @@ public sealed class MemoryProtectionBackingTests
     }
 
 
+    /// <summary>Bytes written through a pinned handle are visible through the owner's memory.</summary>
     [TestMethod]
     public unsafe void PinnedHandleAddressesTheAllocation()
     {
@@ -148,11 +162,12 @@ public sealed class MemoryProtectionBackingTests
 
         for(int i = 0; i < 64; i++)
         {
-            Assert.AreEqual((byte)i, memory.Span[i], $"Byte {i} written through the pinned handle should be visible via Memory.Span.");
+            Assert.AreEqual((byte)i, memory.Span[i], $"Byte '{i}' written through the pinned handle should be visible via Memory.Span.");
         }
     }
 
 
+    /// <summary>The handle from <c>Pin</c> at an element index points at that byte of the allocation.</summary>
     [TestMethod]
     public unsafe void PinAtANonZeroOffsetAddressesThatByte()
     {
@@ -174,12 +189,15 @@ public sealed class MemoryProtectionBackingTests
     }
 
 
+    /// <summary>
+    /// Concurrent disposals of one owner unlock and free its region once and leave the owner disposed.
+    /// </summary>
     [TestMethod]
     public async Task ConcurrentDisposeFreesExactlyOnce()
     {
         //The owner's contract says concurrent disposals free exactly once (the pointer is claimed
         //by atomic exchange). Race several disposers through a start gate; the signal is the
-        //absence of a double-unlock/double-free and the owner being properly disposed afterwards.
+        //absence of a double-unlock/double-free and the owner being disposed afterwards.
         var owner = MemoryProtectionBacking.Allocate(64);
         owner.Memory.Span.Fill(0xC3);
 
@@ -194,10 +212,13 @@ public sealed class MemoryProtectionBackingTests
         await Task.WhenAll(disposers).ConfigureAwait(false);
 
         Assert.ThrowsExactly<ObjectDisposedException>(() => _ = owner.Memory,
-            "The owner must be disposed after the concurrent disposal storm.");
+            "The owner must be disposed after the concurrent disposals.");
     }
 
 
+    /// <summary>
+    /// The finalizer of a leaked owner zeroes, unlocks and frees its region without crashing the process.
+    /// </summary>
     [TestMethod]
     public void FinalizerBackstopDoesNotCrash()
     {
@@ -212,23 +233,31 @@ public sealed class MemoryProtectionBackingTests
     }
 
 
+    /// <summary>
+    /// Allocates an owner and returns without disposing it or keeping a reference to it, which leaves
+    /// the owner to its finalizer.
+    /// </summary>
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static void AllocateAndDrop()
     {
         var owner = MemoryProtectionBacking.Allocate(32);
         owner.Memory.Span.Fill(0xEE);
 
-        //Deliberately no Dispose() and no retained reference beyond this frame: NoInlining keeps the
+        //There is no Dispose() and no retained reference beyond this frame: NoInlining keeps the
         //JIT from extending the owner's liveness into the caller, so it becomes finalizable as soon as
         //this method returns.
     }
 
 
+    /// <summary>
+    /// A pool without native degradation that is wired to <see cref="MemoryProtectionBacking"/> serves a
+    /// native rent of exactly the requested size.
+    /// </summary>
     [TestMethod]
     public void StrictPoolServesNativeRentsThroughLockedMemory()
     {
-        //Strict: no allowNativeDegradation. A MemoryProtectionBacking-wired backing must serve
-        //Native directly rather than degrading, matching
+        //The pool is strict: allowNativeDegradation is not set. A MemoryProtectionBacking-wired
+        //backing must serve Native directly rather than degrading, matching
         //WiredNativeBackingServesNativeEvenWhenDegradationDisallowed in BaseMemoryPoolTests.
         using var pool = new BaseMemoryPool(nativeBacking: MemoryProtectionBacking.Allocate);
         using var owner = pool.Rent(32, AllocationKind.Native);
@@ -241,12 +270,16 @@ public sealed class MemoryProtectionBackingTests
     }
 
 
+    /// <summary>
+    /// Eight protected-slab rents within one slab's capacity share a single locked region, their
+    /// segments do not alias, and <c>TrimExcess</c> reclaims the region once all are returned.
+    /// </summary>
     [TestMethod]
     public void ProtectedSlabModeWorksOverLockedRegion()
     {
         //One locked region backs a whole slab: capacity 8 means eight 32-byte rents must share a
-        //single MemoryProtectionBacking.Allocate call — verified with a counting wrapper delegate
-        //rather than trusting geometry — before the segments are checked for aliasing.
+        //single MemoryProtectionBacking.Allocate call, which a counting wrapper delegate verifies
+        //before the segments are checked for aliasing.
         int callCount = 0;
         IMemoryOwner<byte> CountingAllocate(int size)
         {
@@ -291,14 +324,17 @@ public sealed class MemoryProtectionBackingTests
     }
 
 
+    /// <summary>
+    /// The <c>Rent</c> activity of a native rent served by a wired backing carries the allocation kind
+    /// <c>Native</c>, no requested-kind tag and no degradation event.
+    /// </summary>
     [TestMethod]
-    [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "Analyzer false positive on testRoot.")]
+    [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "The analyzer reports a false positive on testRoot.")]
     public void NativeRentEmitsNoDegradationTelemetry()
     {
-        //Mirrors DegradedNativeRentReportsEffectiveKindAndEmitsEvent in BaseMemoryPoolTests, but for
-        //the non-degraded path: a MemoryProtectionBacking-wired strict pool serves Native directly,
-        //so the Rent activity must report the effective kind as Native with no degradation markers
-        //at all.
+        //This is the non-degraded counterpart of DegradedNativeRentReportsEffectiveKindAndEmitsEvent in
+        //BaseMemoryPoolTests: a MemoryProtectionBacking-wired strict pool serves Native directly, so the
+        //Rent activity must report the effective kind as Native with no degradation markers.
         Activity.Current = null;
 
         using var testRoot = new Activity(nameof(NativeRentEmitsNoDegradationTelemetry));
@@ -342,6 +378,9 @@ public sealed class MemoryProtectionBackingTests
     }
 
 
+    /// <summary>
+    /// <c>Allocator</c> allocates the requested size and is the same delegate instance on every read.
+    /// </summary>
     [TestMethod]
     public void AllocatorDelegateAllocates()
     {

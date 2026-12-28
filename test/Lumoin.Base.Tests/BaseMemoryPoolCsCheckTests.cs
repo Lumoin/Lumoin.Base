@@ -7,14 +7,16 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace Lumoin.Base.Tests;
 
 /// <summary>
-/// Property-based tests using CsCheck for comprehensive validation of <see cref="BaseMemoryPool"/>.
+/// Property-based tests using CsCheck for <see cref="BaseMemoryPool"/>.
 /// </summary>
 [TestClass]
 public sealed class BaseMemoryPoolCsCheckTests
 {
+    /// <summary>The context of the running test.</summary>
     public TestContext TestContext { get; set; } = null!;
 
 
+    /// <summary>A rent of any size from 1 to 10000 returns a buffer of exactly that size.</summary>
     [TestMethod]
     public void PropertyRentAlwaysReturnsExactSize()
     {
@@ -24,11 +26,14 @@ public sealed class BaseMemoryPoolCsCheckTests
             using var buffer = pool.Rent(bufferSize);
 
             Assert.HasCount(bufferSize, buffer.Memory,
-                $"Buffer size {bufferSize} should return exactly {bufferSize} elements.");
+                $"Buffer size '{bufferSize}' should return exactly '{bufferSize}' elements.");
         });
     }
 
 
+    /// <summary>
+    /// A rent of any size from 1 to 10000 returns a buffer of exactly that size for every allocation kind.
+    /// </summary>
     [TestMethod]
     public void PropertyRentAlwaysReturnsExactSizeForEveryKind()
     {
@@ -42,11 +47,15 @@ public sealed class BaseMemoryPoolCsCheckTests
             using var buffer = pool.Rent(bufferSize, kind);
 
             Assert.HasCount(bufferSize, buffer.Memory,
-                $"Buffer size {bufferSize} should return exactly {bufferSize} elements for {kind}.");
+                $"Buffer size '{bufferSize}' should return exactly '{bufferSize}' elements for '{kind}'.");
         });
     }
 
 
+    /// <summary>
+    /// Any number of sequential rent and return cycles yields a writable buffer of the requested size each
+    /// time.
+    /// </summary>
     [TestMethod]
     public void PropertyMultipleRentReturnCycles()
     {
@@ -70,6 +79,10 @@ public sealed class BaseMemoryPoolCsCheckTests
     }
 
 
+    /// <summary>
+    /// Rent and return loops on up to twenty concurrent tasks raise no exception and get buffers of the
+    /// requested size.
+    /// </summary>
     [TestMethod]
     public async Task PropertyConcurrentOperationsAreThreadSafe()
     {
@@ -109,11 +122,14 @@ public sealed class BaseMemoryPoolCsCheckTests
             await Task.WhenAll(tasks).WaitAsync(TestContext.CancellationToken).ConfigureAwait(false);
 
             Assert.IsEmpty(exceptions,
-                $"No exceptions should occur during concurrent operations. Found: {string.Join(", ", exceptions)}.");
+                $"No exceptions should occur during concurrent operations. Found: '{string.Join(", ", exceptions)}'.");
         }).ConfigureAwait(false);
     }
 
 
+    /// <summary>
+    /// Reading <c>Memory</c> of a disposed rental of any size throws <see cref="ObjectDisposedException"/>.
+    /// </summary>
     [TestMethod]
     public void PropertyMemoryIsClearedAfterDisposal()
     {
@@ -131,10 +147,11 @@ public sealed class BaseMemoryPoolCsCheckTests
     }
 
 
+    /// <summary>A returned segment of any size reads as zeros when the next rent reuses it.</summary>
     [TestMethod]
     public void PropertyReturnedSegmentIsZeroedOnReuse()
     {
-        //A capacity of 1 means the next same-size rent must reuse the just-returned segment, so the
+        //A capacity of 1 means the next same-size rent must reuse the returned segment, so the
         //zeroize-on-return invariant is directly observable.
         Gen.Int[1, 512].Sample(bufferSize =>
         {
@@ -148,11 +165,15 @@ public sealed class BaseMemoryPoolCsCheckTests
             using var second = pool.Rent(bufferSize);
             int nonZero = second.Memory.Span.IndexOfAnyExcept((byte)0);
             Assert.AreEqual(-1, nonZero,
-                $"Reused segment of size {bufferSize} must be fully zeroed (first non-zero at {nonZero}).");
+                $"Reused segment of size '{bufferSize}' must be fully zeroed (first non-zero at '{nonZero}').");
         });
     }
 
 
+    /// <summary>
+    /// Any sequence of up to a hundred simultaneous rents drawn from ten buffer sizes returns a buffer of
+    /// exactly the requested size for each rent.
+    /// </summary>
     [TestMethod]
     public void PropertyHandlesVariousBufferSizeDistributions()
     {
@@ -184,6 +205,9 @@ public sealed class BaseMemoryPoolCsCheckTests
     }
 
 
+    /// <summary>
+    /// Active rentals stay accessible when <c>TrimExcess</c> runs between rents and returns.
+    /// </summary>
     [TestMethod]
     public void PropertyTrimExcessNeverBreaksActiveRentals()
     {
@@ -236,10 +260,13 @@ public sealed class BaseMemoryPoolCsCheckTests
     /// </summary>
     private sealed class ArrayOwner(int size): IMemoryOwner<byte>
     {
+        /// <summary>The managed array that stands in for native memory.</summary>
         private readonly byte[] buffer = new byte[size];
 
+        /// <summary>The whole backing array.</summary>
         public Memory<byte> Memory => buffer;
 
+        /// <summary>Clears the backing array.</summary>
         public void Dispose() => Array.Clear(buffer);
     }
 }

@@ -12,9 +12,14 @@ namespace Lumoin.Base.Libsodium.Tests;
 [TestClass]
 public sealed class SodiumProtectedSlabTests
 {
+    /// <summary>The context of the running test.</summary>
     public TestContext TestContext { get; set; } = null!;
 
 
+    /// <summary>
+    /// Eight native rents within one slab's capacity share a single guarded region from libsodium, and
+    /// their segments do not alias.
+    /// </summary>
     [TestMethod]
     public void SlabModePoolServesManyRentsFromOneGuardedRegion()
     {
@@ -54,7 +59,7 @@ public sealed class SodiumProtectedSlabTests
         {
             byte expected = (byte)(i + 1);
             int mismatch = rentals[i].Memory.Span.IndexOfAnyExcept(expected);
-            Assert.AreEqual(-1, mismatch, $"Segment {i} must not alias with any other segment sharing the guarded region.");
+            Assert.AreEqual(-1, mismatch, $"Segment '{i}' must not alias with any other segment sharing the guarded region.");
         }
 
         foreach(var rental in rentals)
@@ -64,6 +69,10 @@ public sealed class SodiumProtectedSlabTests
     }
 
 
+    /// <summary>
+    /// A protected-slab segment that is written and returned to the pool reads as zeroes when the next
+    /// rent reuses it.
+    /// </summary>
     [TestMethod]
     public void SlabModeRoundTripsAndZeroesOnReuse()
     {
@@ -80,7 +89,7 @@ public sealed class SodiumProtectedSlabTests
         first.Memory.Span.Fill(0xDE);
         first.Dispose();
 
-        //With capacity 1, the second rent must reuse the segment just returned.
+        //With capacity 1, the second rent must reuse the segment the first rent returned.
         using var second = pool.Rent(32, AllocationKind.Native);
         foreach(byte b in second.Memory.Span)
         {
@@ -89,6 +98,10 @@ public sealed class SodiumProtectedSlabTests
     }
 
 
+    /// <summary>
+    /// <c>TrimExcess</c> reclaims an idle guarded slab region, and freeing the region does not abort
+    /// the process.
+    /// </summary>
     [TestMethod]
     public void TrimExcessReleasesGuardedRegion()
     {
@@ -106,9 +119,9 @@ public sealed class SodiumProtectedSlabTests
         owner.Dispose();
 
         //The reclaim path zeroes the whole region and disposes the region owner; for a sodium-backed
-        //region that runs sodium_free's own canary check, which ABORTS THE PROCESS on corruption. The
+        //region that runs sodium_free's own canary check, which aborts the process on corruption. The
         //process surviving this call is part of the signal that the protected-slab machinery
-        //cooperates correctly with a real guarded allocator, not only the managed fakes used elsewhere.
+        //works with a libsodium guarded allocation, not only the managed stand-ins used elsewhere.
         int reclaimed = pool.TrimExcess();
         Assert.IsGreaterThanOrEqualTo(1, reclaimed, "TrimExcess should reclaim the idle guarded native slab region.");
     }

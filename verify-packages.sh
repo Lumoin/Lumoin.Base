@@ -3,7 +3,7 @@
 # runnable locally before pushing. When the repository has a NuGet.config, its
 # trusted-signer requirements are applied too.
 #
-# The graph is enumerated from the packages*.lock.json files (direct AND
+# The graph is enumerated from the packages*.lock.json files (direct and
 # transitive packages) plus .config/dotnet-tools.json. Packages must be in the
 # local cache (run a restore first); missing ones are reported, not failed,
 # since for example RID-specific packages only appear after a matching publish.
@@ -20,7 +20,7 @@ if ! command -v jq >/dev/null 2>&1; then
 fi
 
 globalPackages="${NUGET_PACKAGES:-$HOME/.nuget/packages}"
-echo "NuGet global packages folder: $globalPackages"
+echo "NuGet global packages folder: '$globalPackages'."
 
 configArguments=()
 if [ -f NuGet.config ]; then
@@ -30,7 +30,7 @@ fi
 # Only the lock files that git tracks are part of the dependency graph; stray
 # copies elsewhere in the working directory must not influence the result.
 if ! lockFiles=$(git ls-files -- 'packages*.lock.json' '**/packages*.lock.json'); then
-    echo "git ls-files failed; this script must live inside the repository." >&2
+    echo "git ls-files failed. This script must live inside the repository." >&2
     exit 1
 fi
 
@@ -47,7 +47,7 @@ pairs=$( {
 } | tr -d '\r' | sort -fu )
 
 total=$(printf '%s\n' "$pairs" | wc -l)
-echo "Verifying $total packages (direct + transitive + tools)."
+echo "Verifying '$total' packages (direct + transitive + tools)."
 
 failed=0
 missing=0
@@ -58,21 +58,21 @@ while IFS='|' read -r id version; do
 
     if [ ! -f "$packagePath" ]; then
         missing=$((missing + 1))
-        echo "MISSING (not in local cache, skipping): $id $version"
+        echo "MISSING (not in local cache, skipping): '$id' '$version'."
         continue
     fi
 
     if ! output=$(dotnet nuget verify --all "$packagePath" ${configArguments[@]+"${configArguments[@]}"} 2>&1); then
         failed=$((failed + 1))
-        echo "FAILED: $id $version"
+        echo "FAILED: '$id' '$version'."
         printf '%s\n' "$output"
     else
-        echo "ok: $id $version"
+        echo "ok: '$id' '$version'."
     fi
 done <<< "$pairs"
 
 echo ""
-echo "Verified: $((total - failed - missing)), missing from cache: $missing, failed: $failed"
+echo "Verified: '$((total - failed - missing))', missing from cache: '$missing', failed: '$failed'."
 if [ "$failed" -gt 0 ]; then
     echo "One or more package verifications failed."
     exit 1

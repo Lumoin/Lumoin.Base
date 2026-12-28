@@ -21,27 +21,26 @@ namespace Lumoin.Base.MemoryProtection;
 /// <para>
 /// This package carries no native binaries and no dependencies beyond <c>Lumoin.Base</c>: the
 /// imports target <c>kernel32</c> and <c>libc</c>, which every supported operating system already
-/// ships. That is its role in the family — the locked native tier for consumers that cannot or
-/// do not want to carry the libsodium-backed <c>Lumoin.Base.Libsodium</c>.
+/// ships. It is the locked native tier for consumers that do not carry the libsodium-backed
+/// <c>Lumoin.Base.Libsodium</c>.
 /// </para>
 /// <para>
-/// What locking buys and what it does not: locked pages cannot be swapped to disk (and on
-/// Linux/Android are best-effort excluded from core dumps — the <c>madvise</c> advice is
-/// swallowed on failure, so an old kernel or restricted container may still capture them), which
-/// closes the paging exposure; it does NOT defend against an in-process reader, a live-process
-/// memory dump, or hibernation images, and the operating system provides no guard pages or
+/// Locked pages cannot be swapped to disk (and on Linux/Android are best-effort excluded from
+/// core dumps — the <c>madvise</c> advice is swallowed on failure, so an old kernel or
+/// restricted container may still capture them), which closes the paging exposure;
+/// locking does not defend against an in-process reader, a live-process memory dump, or
+/// hibernation images, and the operating system provides no guard pages or
 /// canary here — unlike <c>sodium_malloc</c>, an overrun is not detected by this backing. Pair
 /// the backing with <c>NativeRentMode.ProtectedSlab</c> when overrun detection is wanted: the
 /// pool's per-segment software canaries run on top of this locked region.
 /// </para>
 /// <para>
-/// Capacity is a real budget: every allocation is page-rounded (a 32-byte per-rent secret costs a
+/// Capacity is a budget: every allocation is page-rounded (a 32-byte per-rent secret costs a
 /// whole page of locked memory — <c>NativeRentMode.ProtectedSlab</c> amortizes this), Windows
 /// caps locked pages by the process minimum working set (raise with
 /// <c>SetProcessWorkingSetSize</c>), and POSIX systems cap them by <c>RLIMIT_MEMLOCK</c>
-/// (famously 64 KB on Android). Exceeding the budget throws
-/// <see cref="InsufficientMemoryException"/> — strict and loud, per family discipline, never a
-/// silent fallback to unlocked memory.
+/// (64 KB on Android). Exceeding the budget throws <see cref="InsufficientMemoryException"/>;
+/// the backing never falls back to unlocked memory.
 /// </para>
 /// </remarks>
 public static class MemoryProtectionBacking
@@ -85,9 +84,9 @@ public static class MemoryProtectionBacking
     /// </exception>
     /// <exception cref="PlatformNotSupportedException">
     /// Thrown when the operating system has no supported locking mechanism (see
-    /// <see cref="IsSupported"/>), or when a nominally supported system's C library cannot be
-    /// bound even through <see cref="LibcResolver"/>'s probing (glibc, Apple, FreeBSD, and musl
-    /// names) — the loader failure is the inner exception rather than escaping raw.
+    /// <see cref="IsSupported"/>), or when a supported system's C library cannot be bound even
+    /// through <see cref="LibcResolver"/>'s probing (glibc, Apple, FreeBSD, and musl names); the
+    /// loader failure is the inner exception.
     /// </exception>
     /// <exception cref="InsufficientMemoryException">
     /// Thrown when the platform refuses to lock the pages — the locked-memory budget is exhausted
@@ -102,18 +101,18 @@ public static class MemoryProtectionBacking
         if(!IsSupported)
         {
             throw new PlatformNotSupportedException(
-                "This operating system has no supported memory-locking mechanism (VirtualLock/mlock); construct the pool without a native backing instead. See MemoryProtectionBacking.IsSupported.");
+                "This operating system has no supported memory-locking mechanism (VirtualLock/mlock). Construct the pool without a native backing instead. See MemoryProtectionBacking.IsSupported.");
         }
 
-        //Page-granular allocation is load-bearing, not an optimization: POSIX mlock/munlock are
-        //not reference counted, so two allocations sharing a page would silently unlock each
-        //other. Every allocation therefore owns whole pages exclusively.
+        //Allocation is page-granular because POSIX mlock/munlock are not reference counted: two
+        //allocations sharing a page would unlock each other. Every allocation therefore owns whole
+        //pages exclusively.
         int pageSize = Environment.SystemPageSize;
         long roundedLength = (((long)size + pageSize) - 1) / pageSize * pageSize;
         if(roundedLength > int.MaxValue)
         {
             throw new ArgumentOutOfRangeException(nameof(size),
-                $"A rental of {size} bytes page-rounds to {roundedLength} bytes, above the maximum lockable allocation of {int.MaxValue} bytes.");
+                $"A rental of '{size}' bytes page-rounds to '{roundedLength}' bytes, above the maximum lockable allocation of '{int.MaxValue}' bytes.");
         }
 
         int lockedLength = (int)roundedLength;
@@ -129,7 +128,7 @@ public static class MemoryProtectionBacking
                     NativeMemory.AlignedFree(pointer);
 
                     throw new InsufficientMemoryException(
-                        $"VirtualLock failed with Win32 error {error} ({Marshal.GetPInvokeErrorMessage(error)}) for a {lockedLength}-byte region. Windows caps locked pages by the process minimum working set; raise it with SetProcessWorkingSetSize to hold more locked memory.");
+                        $"VirtualLock failed with Win32 error '{error}' ('{Marshal.GetPInvokeErrorMessage(error)}') for a region of '{lockedLength}' bytes. Windows caps locked pages by the process minimum working set. Raise it with SetProcessWorkingSetSize to hold more locked memory.");
                 }
             }
             else
@@ -140,13 +139,13 @@ public static class MemoryProtectionBacking
                     NativeMemory.AlignedFree(pointer);
 
                     throw new InsufficientMemoryException(
-                        $"mlock failed with errno {error} ({Marshal.GetPInvokeErrorMessage(error)}) for a {lockedLength}-byte region. The locked-memory limit (RLIMIT_MEMLOCK, e.g. `ulimit -l`) likely needs raising; on Android the budget is famously 64 KB.");
+                        $"mlock failed with errno '{error}' ('{Marshal.GetPInvokeErrorMessage(error)}') for a region of '{lockedLength}' bytes. The locked-memory limit (RLIMIT_MEMLOCK, e.g. `ulimit -l`) likely needs raising. On Android the budget is 64 KB.");
                 }
 
                 if(OperatingSystem.IsLinux() || OperatingSystem.IsAndroid())
                 {
-                    //Best-effort dump exclusion, deliberately unchecked: locking — the core
-                    //guarantee — already succeeded, and MADV_DONTDUMP does not exist everywhere.
+                    //Dump exclusion is best-effort and its result is unchecked: locking, the core
+                    //guarantee, already succeeded, and MADV_DONTDUMP does not exist everywhere.
                     _ = NativeMethods.Madvise(pointer, (nuint)lockedLength, NativeMethods.MADV_DONTDUMP);
                 }
             }
@@ -154,11 +153,11 @@ public static class MemoryProtectionBacking
         catch(DllNotFoundException ex)
         {
             //An OS passed IsSupported but its C library could not be bound even through
-            //LibcResolver's probing — surface the DOCUMENTED exception type, not a loader error.
+            //LibcResolver's probing — surface the documented exception type, not a loader error.
             NativeMemory.AlignedFree(pointer);
 
             throw new PlatformNotSupportedException(
-                "The platform C library could not be loaded for memory locking; this C library flavor is not resolvable. See the inner exception for the loader detail.", ex);
+                "The platform C library could not be loaded for memory locking. This C library flavor is not resolvable. See the inner exception for the loader detail.", ex);
         }
         catch(EntryPointNotFoundException ex)
         {

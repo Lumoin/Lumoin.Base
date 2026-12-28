@@ -23,7 +23,7 @@ internal static unsafe partial class NativeMethods
 
 
     /// <summary>
-    /// The Linux/Android <c>madvise</c> advice value excluding a range from core dumps. Not
+    /// The Linux/Android <c>madvise</c> advice value excluding a range from core dumps. It is not
     /// portable: the value and the advice itself are Linux-specific, so it is only ever passed on
     /// those platforms.
     /// </summary>
@@ -33,8 +33,8 @@ internal static unsafe partial class NativeMethods
     /// <summary>
     /// Locks the page range into physical memory on Windows: the pages cannot be written to the
     /// pagefile while locked. Capacity is governed by the process minimum working set
-    /// (<c>ERROR_WORKING_SET_QUOTA</c> when exceeded; raise it with
-    /// <c>SetProcessWorkingSetSize</c>).
+    /// (<c>ERROR_WORKING_SET_QUOTA</c> when exceeded), which <c>SetProcessWorkingSetSize</c>
+    /// raises.
     /// </summary>
     /// <param name="address">The start of the region; page-aligned in this package.</param>
     /// <param name="size">The length of the region in bytes.</param>
@@ -60,7 +60,7 @@ internal static unsafe partial class NativeMethods
     /// <summary>
     /// Locks the page range into physical memory on POSIX systems: the pages cannot be swapped
     /// out while locked. Capacity is governed by <c>RLIMIT_MEMLOCK</c> (<c>ENOMEM</c> when
-    /// exceeded — famously 64 KB on Android).
+    /// exceeded; 64 KB on Android).
     /// </summary>
     /// <param name="address">The start of the region; page-aligned in this package.</param>
     /// <param name="length">The length of the region in bytes.</param>
@@ -85,9 +85,9 @@ internal static unsafe partial class NativeMethods
 
     /// <summary>
     /// Advises the kernel about a range; used with <see cref="MADV_DONTDUMP"/> on Linux and
-    /// Android to keep the secrets out of core dumps. Best-effort defense-in-depth: a failure
-    /// (old kernel, unusual filesystem) is ignored because locking, the core guarantee, has
-    /// already succeeded by the time this is called.
+    /// Android to keep the secrets out of core dumps. The call is best-effort defense in depth: a
+    /// failure (old kernel, unusual filesystem) is ignored because locking, the core guarantee,
+    /// has already succeeded by the time this is called.
     /// </summary>
     /// <param name="address">The start of the region; page-aligned in this package.</param>
     /// <param name="length">The length of the region in bytes.</param>

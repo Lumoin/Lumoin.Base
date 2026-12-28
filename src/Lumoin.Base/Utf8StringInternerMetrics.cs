@@ -27,28 +27,28 @@ public static class Utf8StringInternerMetrics
 
     /// <summary>
     /// Counter tracking total intern operations (hits plus misses).
-    /// Unit: operations (cumulative count)
+    /// The unit is operations (cumulative count).
     /// </summary>
     public static readonly string InternOperationsTotal = "Lumoin.Utf8StringInterner.InternOperationsTotal";
 
 
     /// <summary>
     /// Counter tracking intern cache hits (a hot or cold value returned without allocation).
-    /// Unit: operations (cumulative count)
+    /// The unit is operations (cumulative count).
     /// </summary>
     public static readonly string InternHitsTotal = "Lumoin.Utf8StringInterner.InternHitsTotal";
 
 
     /// <summary>
     /// Counter tracking generation rotations, each of which evicts a cold generation.
-    /// Unit: operations (cumulative count)
+    /// The unit is operations (cumulative count).
     /// </summary>
     public static readonly string RotationsTotal = "Lumoin.Utf8StringInterner.RotationsTotal";
 
 
     /// <summary>
     /// Observable up-down counter tracking the approximate live interned value count across both generations.
-    /// Unit: strings (count)
+    /// The unit is strings (count).
     /// </summary>
     public static readonly string LiveCount = "Lumoin.Utf8StringInterner.LiveCount";
 }

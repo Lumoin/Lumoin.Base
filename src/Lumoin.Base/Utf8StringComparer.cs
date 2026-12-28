@@ -23,8 +23,8 @@ public delegate int Utf8HashFunction(ReadOnlySpan<byte> utf8Bytes);
 /// <para>
 /// <see cref="Ordinal"/> uses <see cref="Utf8String"/>'s default process-seeded hash. Build a comparer
 /// from a deterministic <see cref="Utf8HashFunction"/> with <see cref="Create(Utf8HashFunction)"/> when
-/// the bucketing must be stable across processes; pass that comparer to a <see cref="Utf8StringPool"/>
-/// and the pool stamps interned values with the same hash.
+/// the bucketing must be stable across processes. A <see cref="Utf8StringPool"/> given that comparer
+/// stamps interned values with the same hash.
 /// </para>
 /// <para>
 /// Both hashing faces (<see cref="GetHashCode(Utf8String)"/> and <see cref="GetHashCode(ReadOnlySpan{byte})"/>)
@@ -36,9 +36,16 @@ public sealed class Utf8StringComparer:
     IComparer<Utf8String>,
     IAlternateEqualityComparer<ReadOnlySpan<byte>, Utf8String>
 {
+    /// <summary>
+    /// The hash function, or <see langword="null"/> for the default process-seeded hash.
+    /// </summary>
     private Utf8HashFunction? HashFunction { get; }
 
 
+    /// <summary>
+    /// Initializes a comparer that hashes with <paramref name="hashFunction"/>.
+    /// </summary>
+    /// <param name="hashFunction">The hash function, or <see langword="null"/> for the default process-seeded hash.</param>
     private Utf8StringComparer(Utf8HashFunction? hashFunction)
     {
         HashFunction = hashFunction;
@@ -131,6 +138,6 @@ public sealed class Utf8StringComparer:
     public Utf8String Create(ReadOnlySpan<byte> alternate)
     {
         throw new NotSupportedException(
-            "Span-keyed insertion is not supported; intern through Utf8StringPool.Intern.");
+            "Span-keyed insertion is not supported. Intern through Utf8StringPool.Intern.");
     }
 }

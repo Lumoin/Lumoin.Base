@@ -10,53 +10,60 @@
     <PackageTags>libsodium;sodium;ed25519;x25519;curve25519;signing;verification;key-conversion;xchacha20poly1305;aead;ml-kem;x-wing;post-quantum;secure-memory;guarded-memory;memory;pool;lumoin</PackageTags>
   </PropertyGroup>
 
-  <!-- Apple mobile TFMs are OPT-IN (-p:LumoinAppleTfms=true): the ios/maccatalyst workloads
-       exist only on Windows and macOS hosts, so the default TFM set stays net11.0 everywhere and
-       every existing CI leg, test project, and sibling source consumer restores and builds as
-       before against the committed packages.lock.json. The pack-libsodium CI job (macOS) opts in
-       so the published package carries lib/net11.0-ios and lib/net11.0-maccatalyst assemblies
-       whose LibraryImport module name is __Internal — the only resolution mechanism that works
-       against the statically linked xcframework — restoring against the separate
-       packages.apple.lock.json committed for that TFM set. -->
+  <!-- Apple mobile TFMs are opt-in (-p:LumoinAppleTfms=true): the ios/maccatalyst workloads
+       exist only on Windows and macOS hosts, so the default TFM set is net11.0. The opt-in set
+       adds lib/net11.0-ios and lib/net11.0-maccatalyst assemblies whose LibraryImport module
+       name is __Internal, the only resolution mechanism that works against the statically
+       linked xcframework, and restores against the separate packages.apple.lock.json. -->
   <PropertyGroup Condition="'$(LumoinAppleTfms)' == 'true'">
     <TargetFramework></TargetFramework>
     <TargetFrameworks>net11.0;net11.0-ios;net11.0-maccatalyst</TargetFrameworks>
     <NuGetLockFilePath>packages.apple.lock.json</NuGetLockFilePath>
   </PropertyGroup>
 
-  <!-- Directory.Build.props adds SupportedPlatform browser to every non-Tests project. Unlike
-       Lumoin.Base.MemoryProtection, whose whole surface is non-browser, this project KEEPS the
-       browser platform: the crypto bindings are satisfied on browser-wasm by statically linking a
-       family-built libsodium.a into dotnet.wasm at publish (NativeFileReference in the consuming
-       app), while the guarded-memory sub-surface (SodiumBacking and friends) is marked
-       [UnsupportedOSPlatform("browser")] where it is declared. -->
+  <!-- Directory.Build.props adds SupportedPlatform browser to every non-Tests project. This
+       project keeps the browser platform: the crypto bindings are satisfied on browser-wasm by
+       statically linking a family-built libsodium.a into dotnet.wasm at publish
+       (NativeFileReference in the consuming app), while the guarded-memory sub-surface
+       (SodiumBacking and SodiumMemoryOwner) is marked [UnsupportedOSPlatform("browser")] where
+       it is declared. -->
+
+  <!-- The module name of the libsodium imports is a partial-class part of NativeMethods:
+       NativeMethods.Library.Apple.cs (__Internal) compiles into the ios and maccatalyst
+       assemblies and NativeMethods.Library.cs (libsodium) into every other one. -->
+  <PropertyGroup>
+    <LibsodiumTargetPlatform>$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)'))</LibsodiumTargetPlatform>
+    <IsLibsodiumLinkedStatically Condition="'$(LibsodiumTargetPlatform)' == 'ios' Or '$(LibsodiumTargetPlatform)' == 'maccatalyst'">true</IsLibsodiumLinkedStatically>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Remove="NativeMethods.Library.cs" Condition="'$(IsLibsodiumLinkedStatically)' == 'true'" />
+    <Compile Remove="NativeMethods.Library.Apple.cs" Condition="'$(IsLibsodiumLinkedStatically)' != 'true'" />
+  </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="../Lumoin.Base/Lumoin.Base.csproj" />
   </ItemGroup>
 
-  <!-- The family-built libsodium binaries ship INSIDE this package (runtimes/<rid>/native) so it
-       works as-is from NuGet. CI stages them via -p:NativeAssetsStagingDirectory after building
-       libsodium from the pinned, checksum-verified upstream tarball and gating each binary
-       (test-suite run where the build runner can load it, provenance verification where it
-       cannot); a local pack without the property simply packs no binaries.
-       Browser-wasm ignores runtimes/ assets and statically links a libsodium.a instead. -->
+  <!-- The family-built libsodium binaries ship inside this package (runtimes/<rid>/native).
+       NativeAssetsStagingDirectory names the directory they are packed from; a pack without the
+       property packs no binaries. Browser-wasm ignores runtimes/ assets and statically links a
+       libsodium.a instead. -->
   <ItemGroup Condition="'$(NativeAssetsStagingDirectory)' != ''">
     <None Include="$(NativeAssetsStagingDirectory)/**/*" Pack="true" PackagePath="runtimes/%(RecursiveDir)%(Filename)%(Extension)" />
   </ItemGroup>
 
   <!-- iOS and Mac Catalyst do not consume runtimes/<rid>/native shared libraries: the Apple
-       toolchain links a static archive into the app binary instead. CI stages the family-built
-       static xcframework (arm64 device, arm64/x86_64 simulator and Catalyst slices) via
-       -p:AppleXcframeworkDirectory, and the buildTransitive targets below wire it into
-       consuming ios/maccatalyst builds as a NativeReference. A local pack without the property
-       packs no xcframework; the targets' Exists() guard keeps such a package harmless. -->
+       toolchain links a static archive into the app binary instead. AppleXcframeworkDirectory
+       names the family-built static xcframework (arm64 device, arm64/x86_64 simulator and
+       Catalyst slices) that is packed, and the buildTransitive targets below wire it into
+       consuming ios/maccatalyst builds as a NativeReference. A pack without the property packs
+       no xcframework; the targets' Exists() guard keeps such a package harmless. -->
   <ItemGroup Condition="'$(AppleXcframeworkDirectory)' != ''">
     <None Include="$(AppleXcframeworkDirectory)/**/*" Pack="true" PackagePath="xcframeworks/libsodium.xcframework/%(RecursiveDir)%(Filename)%(Extension)" />
   </ItemGroup>
 
-  <!-- Packed to both build/ and buildTransitive/ so direct and transitive PackageReference
-       consumers import it alike. -->
+  <!-- The targets file is packed to both build/ and buildTransitive/ so direct and transitive
+       PackageReference consumers import it alike. -->
   <ItemGroup>
     <None Include="buildTransitive/Lumoin.Base.Libsodium.targets" Pack="true" PackagePath="build/Lumoin.Base.Libsodium.targets;buildTransitive/Lumoin.Base.Libsodium.targets" />
   </ItemGroup>

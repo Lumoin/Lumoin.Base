@@ -12,6 +12,9 @@ namespace Lumoin.Base.Tests;
 [TestClass]
 public sealed class Utf8StringTests
 {
+    /// <summary>
+    /// A value over an array and a value over the same bytes as memory have the same hash code.
+    /// </summary>
     [TestMethod]
     public void EqualInstancesProduceSameHashCode()
     {
@@ -23,6 +26,7 @@ public sealed class Utf8StringTests
     }
 
 
+    /// <summary>Three values over different bytes have pairwise different hash codes.</summary>
     [TestMethod]
     public void HashCodeVariesWithContent()
     {
@@ -37,6 +41,9 @@ public sealed class Utf8StringTests
     }
 
 
+    /// <summary>
+    /// Two values over separate arrays of equal bytes are equal under <c>==</c>, <c>!=</c> and <c>Equals</c>.
+    /// </summary>
     [TestMethod]
     public void EqualInstancesAreEqual()
     {
@@ -49,6 +56,7 @@ public sealed class Utf8StringTests
     }
 
 
+    /// <summary>Values over different bytes are unequal under <c>!=</c> and <c>Equals</c>.</summary>
     [TestMethod]
     public void DifferentInstancesAreNotEqual()
     {
@@ -60,6 +68,7 @@ public sealed class Utf8StringTests
     }
 
 
+    /// <summary><c>CompareTo</c> and the relational operators order values by their bytes.</summary>
     [TestMethod]
     public void CompareToAndOperatorsGiveUnsignedLexicographicOrder()
     {
@@ -77,6 +86,9 @@ public sealed class Utf8StringTests
     }
 
 
+    /// <summary>
+    /// For equal values the strict relational operators are false and the inclusive ones are true.
+    /// </summary>
     [TestMethod]
     public void RelationalOperatorsAgreeOnEqualValues()
     {
@@ -90,6 +102,7 @@ public sealed class Utf8StringTests
     }
 
 
+    /// <summary><c>ToString</c> decodes the bytes as UTF-8, multi-byte characters included.</summary>
     [TestMethod]
     public void ToStringDecodesUtf8()
     {
@@ -99,6 +112,9 @@ public sealed class Utf8StringTests
     }
 
 
+    /// <summary>
+    /// The format-and-provider <c>ToString</c> overload returns the same text as the parameterless one.
+    /// </summary>
     [TestMethod]
     public void TwoArgumentToStringMatchesParameterlessToString()
     {
@@ -108,6 +124,10 @@ public sealed class Utf8StringTests
     }
 
 
+    /// <summary>
+    /// <see cref="Utf8String.Empty"/> has length zero and no precomputed hash, and equals the default value
+    /// and a value over empty memory.
+    /// </summary>
     [TestMethod]
     public void EmptyAndDefaultAgree()
     {
@@ -124,6 +144,7 @@ public sealed class Utf8StringTests
     }
 
 
+    /// <summary><c>Length</c> counts UTF-8 bytes, not characters.</summary>
     [TestMethod]
     public void LengthReflectsByteCount()
     {
@@ -134,6 +155,10 @@ public sealed class Utf8StringTests
     }
 
 
+    /// <summary>
+    /// A value with a precomputed hash, a value without one and a slice over equal bytes are equal and
+    /// hash alike.
+    /// </summary>
     [TestMethod]
     public void EagerDeferredAndSliceCompareAndHashEqual()
     {
@@ -141,7 +166,7 @@ public sealed class Utf8StringTests
         Utf8String eager = new(bytes);
         Utf8String deferred = Utf8String.WithoutPrecomputedHash(bytes);
 
-        //A slice of "Xpredicate" over the same trailing bytes.
+        //The slice of "Xpredicate" covers the same trailing bytes.
         byte[] prefixed = "Xpredicate"u8.ToArray();
         Utf8String slice = new Utf8String(prefixed).Slice(1);
 
@@ -152,6 +177,10 @@ public sealed class Utf8StringTests
     }
 
 
+    /// <summary>
+    /// <c>WithoutPrecomputedHash</c> yields a value that reports no precomputed hash and hashes like an
+    /// eagerly hashed one.
+    /// </summary>
     [TestMethod]
     public void WithoutPrecomputedHashIsDeferredButHashesEqually()
     {
@@ -165,6 +194,10 @@ public sealed class Utf8StringTests
     }
 
 
+    /// <summary>
+    /// <c>NormalizeHash</c> maps zero to one and leaves other values unchanged, and <c>ComputeHashCode</c>
+    /// does not return zero.
+    /// </summary>
     [TestMethod]
     public void NormalizeHashRemapsZeroAndComputeNeverReturnsZero()
     {
@@ -178,6 +211,9 @@ public sealed class Utf8StringTests
     }
 
 
+    /// <summary>
+    /// A value stamped with a precomputed hash of zero reports a precomputed hash and hashes to one.
+    /// </summary>
     [TestMethod]
     public void StampedZeroHashReadsAsPrecomputedOne()
     {
@@ -189,6 +225,10 @@ public sealed class Utf8StringTests
     }
 
 
+    /// <summary>
+    /// A slice is a view over the same backing memory that carries no precomputed hash and equals a value
+    /// over the same bytes.
+    /// </summary>
     [TestMethod]
     public void SliceIsZeroCopyViewOverSameBacking()
     {
@@ -204,11 +244,15 @@ public sealed class Utf8StringTests
         Assert.IsFalse(prefix.HasPrecomputedHash);
         Assert.IsTrue(prefix.Equals(new Utf8String("namespace"u8.ToArray())));
 
-        //Zero-copy: the slice's memory aliases the original backing array.
+        //The slice's memory aliases the backing array of the full value.
         Assert.IsTrue(full.Memory.Slice(0, colon).Span == prefix.Span);
     }
 
 
+    /// <summary>
+    /// <c>SequenceEqual</c>, <c>StartsWith</c>, <c>EndsWith</c>, <c>Contains</c>, <c>IndexOf</c> and
+    /// <c>IndexOfAny</c> search the UTF-8 bytes of the value.
+    /// </summary>
     [TestMethod]
     public void ByteSearchHelpers()
     {
@@ -227,6 +271,7 @@ public sealed class Utf8StringTests
     }
 
 
+    /// <summary><c>Contains</c> finds a byte sequence that starts at index zero.</summary>
     [TestMethod]
     public void ContainsFindsAValueAtIndexZero()
     {
@@ -236,6 +281,10 @@ public sealed class Utf8StringTests
     }
 
 
+    /// <summary>
+    /// <c>TryFromUtf8</c> accepts well-formed UTF-8 and returns false with an empty value for malformed
+    /// bytes.
+    /// </summary>
     [TestMethod]
     public void TryFromUtf8ValidatesMemory()
     {
@@ -248,6 +297,10 @@ public sealed class Utf8StringTests
     }
 
 
+    /// <summary>
+    /// The byte <c>TryFormat</c> copies the bytes into the destination, and returns false with zero bytes
+    /// written when the destination is too small.
+    /// </summary>
     [TestMethod]
     public void Utf8SpanFormattableCopiesBytes()
     {
@@ -264,6 +317,10 @@ public sealed class Utf8StringTests
     }
 
 
+    /// <summary>
+    /// The char <c>TryFormat</c> decodes the bytes into the destination, and returns false when the
+    /// destination is too small.
+    /// </summary>
     [TestMethod]
     public void SpanFormattableDecodesChars()
     {
@@ -278,6 +335,7 @@ public sealed class Utf8StringTests
     }
 
 
+    /// <summary>A value converts implicitly to a read-only span over its bytes.</summary>
     [TestMethod]
     public void ImplicitConversionToReadOnlySpan()
     {

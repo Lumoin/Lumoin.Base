@@ -4,7 +4,7 @@
 # runnable locally before pushing. When the repository has a NuGet.config, its
 # trusted-signer requirements are applied too.
 #
-# The graph is enumerated from the packages*.lock.json files (direct AND
+# The graph is enumerated from the packages*.lock.json files (direct and
 # transitive packages) plus .config/dotnet-tools.json. Packages must be in the
 # local cache (run a restore first); missing ones are reported, not failed,
 # since for example RID-specific packages only appear after a matching publish.
@@ -12,7 +12,7 @@
 Set-Location -Path $PSScriptRoot
 
 $globalPackagesFolder = if ($env:NUGET_PACKAGES) { $env:NUGET_PACKAGES } else { Join-Path -Path $HOME -ChildPath '.nuget' -AdditionalChildPath 'packages' }
-Write-Output "NuGet global packages folder: $globalPackagesFolder"
+Write-Output "NuGet global packages folder: '$globalPackagesFolder'."
 
 $configArguments = if (Test-Path -Path 'NuGet.config' -PathType Leaf) { @('--configfile', 'NuGet.config') } else { @() }
 
@@ -23,7 +23,7 @@ $pairs = [System.Collections.Generic.List[string]]::new()
 $lockFiles = @(& git ls-files -- 'packages*.lock.json' '**/packages*.lock.json')
 
 if ($LASTEXITCODE -ne 0) {
-    Write-Output 'git ls-files failed; this script must live inside the repository.'
+    Write-Output 'git ls-files failed. This script must live inside the repository.'
     exit 1
 }
 
@@ -52,7 +52,7 @@ if (Test-Path -Path $toolsManifestPath -PathType Leaf) {
 
 $uniquePairs = @($pairs | Sort-Object -Unique)
 $total = $uniquePairs.Count
-Write-Output "Verifying $total packages (direct + transitive + tools)."
+Write-Output "Verifying '$total' packages (direct + transitive + tools)."
 
 $failedCount = 0
 $missingCount = 0
@@ -65,7 +65,7 @@ foreach ($pair in $uniquePairs) {
 
     if (-not (Test-Path -Path $packagePath -PathType Leaf)) {
         $missingCount++
-        Write-Output "MISSING (not in local cache, skipping): $id $version"
+        Write-Output "MISSING (not in local cache, skipping): '$id' '$version'."
         continue
     }
 
@@ -74,20 +74,20 @@ foreach ($pair in $uniquePairs) {
 
     if ($exitCode -ne 0) {
         $failedCount++
-        Write-Output "FAILED: $id $version"
+        Write-Output "FAILED: '$id' '$version'."
 
         foreach ($line in $verifyOutput) {
             Write-Output $line.ToString()
         }
     }
     else {
-        Write-Output "ok: $id $version"
+        Write-Output "ok: '$id' '$version'."
     }
 }
 
 Write-Output ''
 $verifiedCount = $total - $failedCount - $missingCount
-Write-Output "Verified: $verifiedCount, missing from cache: $missingCount, failed: $failedCount"
+Write-Output "Verified: '$verifiedCount', missing from cache: '$missingCount', failed: '$failedCount'."
 
 if ($failedCount -gt 0) {
     Write-Output 'One or more package verifications failed.'

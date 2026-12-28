@@ -30,16 +30,33 @@ namespace Lumoin.Base;
 [DebuggerDisplay("SlabBufferWriter: BytesWritten={BytesWritten}, Slabs={Committed.Count}+{ActiveSlab is null ? 0 : 1}, Disposed={Disposed}")]
 public sealed class SlabBufferWriter: IBufferWriter<byte>, IDisposable
 {
+    /// <summary>The default slab size in bytes.</summary>
     private const int DefaultSlabSize = 4096;
 
+    /// <summary>The pool the slabs are rented from.</summary>
     private MemoryPool<byte> Pool { get; }
+
+    /// <summary>The byte length of each slab.</summary>
     private int SlabSize { get; }
+
+    /// <summary>The committed slabs, in write order.</summary>
     private List<IMemoryOwner<byte>> Committed { get; } = [];
+
+    /// <summary>
+    /// The number of bytes written to each committed slab, index-aligned with <see cref="Committed"/>.
+    /// </summary>
     private List<int> CommittedLengths { get; } = [];
 
+    /// <summary>The slab being written to, or <see langword="null"/> when no slab is rented.</summary>
     private IMemoryOwner<byte>? ActiveSlab { get; set; }
+
+    /// <summary>The number of bytes written to the active slab.</summary>
     private int ActivePosition { get; set; }
+
+    /// <summary>The sum of the bytes written to the committed slabs.</summary>
     private int TotalCommittedBytes { get; set; }
+
+    /// <summary>Whether this writer has been disposed.</summary>
     private bool Disposed { get; set; }
 
 
@@ -168,6 +185,11 @@ public sealed class SlabBufferWriter: IBufferWriter<byte>, IDisposable
     }
 
 
+    /// <summary>
+    /// Ensures the active slab has room for <paramref name="sizeHint"/> bytes. It rents the first slab when none
+    /// is active, and commits the active slab and rents another when the remaining room is too small.
+    /// </summary>
+    /// <param name="sizeHint">The minimum number of free bytes required; zero means at least one.</param>
     private void EnsureCapacity(int sizeHint)
     {
         ThrowIfDisposed();
@@ -201,6 +223,7 @@ public sealed class SlabBufferWriter: IBufferWriter<byte>, IDisposable
     }
 
 
+    /// <summary>Returns every rented slab to the pool and resets the write state.</summary>
     private void ReleaseAllSlabs()
     {
         for(int i = 0; i < Committed.Count; i++)
@@ -218,6 +241,7 @@ public sealed class SlabBufferWriter: IBufferWriter<byte>, IDisposable
     }
 
 
+    /// <summary>Throws <see cref="ObjectDisposedException"/> when this writer has been disposed.</summary>
     private void ThrowIfDisposed()
     {
         ObjectDisposedException.ThrowIf(Disposed, this);

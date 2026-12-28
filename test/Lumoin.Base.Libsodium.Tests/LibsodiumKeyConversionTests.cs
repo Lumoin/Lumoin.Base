@@ -12,9 +12,13 @@ namespace Lumoin.Base.Libsodium.Tests;
 [TestClass]
 public sealed class LibsodiumKeyConversionTests
 {
+    /// <summary>The context of the running test.</summary>
     public TestContext TestContext { get; set; } = null!;
 
 
+    /// <summary>
+    /// The public key conversion rejects a null pool and an Ed25519 public key of the wrong length.
+    /// </summary>
     [TestMethod]
     public void PublicKeyConversionValidatesArguments()
     {
@@ -29,6 +33,10 @@ public sealed class LibsodiumKeyConversionTests
     }
 
 
+    /// <summary>
+    /// The private key conversion rejects a null pool, a null scratch pool and an Ed25519 seed of the
+    /// wrong length.
+    /// </summary>
     [TestMethod]
     public void PrivateKeyConversionValidatesArguments()
     {
@@ -46,6 +54,10 @@ public sealed class LibsodiumKeyConversionTests
     }
 
 
+    /// <summary>
+    /// The X25519 public key converted from an Ed25519 public key equals the one derived from the
+    /// X25519 private key converted from the same seed.
+    /// </summary>
     [TestMethod]
     public void ConversionRoutesAgree()
     {

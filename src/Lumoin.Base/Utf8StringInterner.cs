@@ -29,8 +29,8 @@ namespace Lumoin.Base;
 /// through that memory, and the bytes are reclaimed only once no view remains. There is therefore no dangling
 /// view — eviction can never invalidate a value already handed out, unlike freeing an arena slab. This is also
 /// why the interner is managed-only: it relies on GC liveness, so it cannot place interned bytes in
-/// <see cref="AllocationKind.Native"/> or <see cref="AllocationKind.Pinned"/> memory; use a scoped
-/// <see cref="Utf8StringPool"/> for that.
+/// <see cref="AllocationKind.Native"/> or <see cref="AllocationKind.Pinned"/> memory. A scoped
+/// <see cref="Utf8StringPool"/> does that.
 /// </para>
 /// <para>
 /// <strong>Concurrency.</strong> Lookups and interns are safe from any number of threads. A cache hit is
@@ -54,7 +54,7 @@ namespace Lumoin.Base;
 /// eviction bounds the damage (the resident set, and so the worst-case collision chain, stays near twice
 /// <see cref="MaxEntries"/>), but for an ambient interner exposed to untrusted input keep <see cref="MaxEntries"/>
 /// modest, cap value size with the constructor's maximum value length, and reserve a deterministic comparer for
-/// trusted input or for the case where cross-process hash stability is genuinely required.
+/// trusted input or for the case where cross-process hash stability is required.
 /// </para>
 /// </remarks>
 [DebuggerDisplay("Utf8StringInterner: Count={Count}, MaxEntries={MaxEntries}")]
@@ -88,7 +88,7 @@ public sealed class Utf8StringInterner
     /// with the size of the values interned. Interning large text, or text unique to each call, through this
     /// process-wide instance therefore retains it — a caller with that shape constructs its own interner with a
     /// value-length cap, as does one needing a different bound, comparer or meter. Do not intern secrets through
-    /// it — a shared copy is retained until evicted; hold those in <see cref="SensitiveMemory"/> instead.
+    /// it — a shared copy is retained until evicted. <see cref="SensitiveMemory"/> holds those instead.
     /// </remarks>
     public static Utf8StringInterner Shared => SharedInstance.Value;
 
@@ -248,7 +248,7 @@ public sealed class Utf8StringInterner
             return candidate;
         }
 
-        //TryAdd settles the race and reports whether this thread published the value: only a genuine add bumps the
+        //TryAdd settles the race and reports whether this thread published the value: only a successful add bumps the
         //hot count (kept with Interlocked so the rotation trigger never locks the table) and can tip a rotation.
         if(generations.Hot.TryAdd(candidate, candidate))
         {

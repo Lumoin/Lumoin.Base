@@ -21,12 +21,15 @@ namespace Lumoin.Base.Libsodium;
 /// <para>
 /// The memory carries libsodium's hard-fail protections: writing past the end hits the trailing
 /// guard page and crashes immediately (a deep underflow hits the leading guard page the same
-/// way), and a small underflow corrupts the canary, which makes <c>sodium_free</c> ABORT THE
-/// PROCESS at disposal. Both are deliberate loud failures inherited from libsodium, not
+/// way), and a small underflow corrupts the canary, which makes <c>sodium_free</c> abort the
+/// process at disposal. Both are deliberate hard failures inherited from libsodium, not
 /// conditions this owner can translate into exceptions.
 /// </para>
+/// <para>
+/// Guarded native memory does not exist in the browser sandbox; the crypto surface of this
+/// package does.
+/// </para>
 /// </remarks>
-//Guarded native memory does not exist in the browser sandbox; the crypto surface of this package does.
 [UnsupportedOSPlatform("browser")]
 internal sealed unsafe class SodiumMemoryOwner: MemoryManager<byte>
 {
@@ -36,8 +39,8 @@ internal sealed unsafe class SodiumMemoryOwner: MemoryManager<byte>
     private int Length { get; }
 
     /// <summary>
-    /// The <c>sodium_malloc</c> pointer. Zero once disposed; claimed atomically so the region is
-    /// freed exactly once across concurrent disposals and the finalizer.
+    /// The <c>sodium_malloc</c> pointer. It is zero once disposed and is claimed atomically so the
+    /// region is freed exactly once across concurrent disposals and the finalizer.
     /// </summary>
     private nint pointer;
 
@@ -56,10 +59,10 @@ internal sealed unsafe class SodiumMemoryOwner: MemoryManager<byte>
 
     /// <summary>
     /// Backstop for a leaked owner: releases the locked native allocation when the caller never
-    /// disposed. Deterministic disposal remains the contract; see the class remarks.
+    /// disposed. Deterministic disposal remains the contract, as the class remarks describe.
     /// </summary>
     [SuppressMessage("Reliability", "CA2015:Do not define finalizers for types derived from MemoryManager<T>",
-        Justification = "Owner-ratified backstop: a leaked owner must not leak mlocked pages (they exhaust the platform locked-memory budget and hold the secret resident indefinitely). The hazard CA2015 warns about — the span outliving its owner — is undefined behavior for ANY IMemoryOwner and does not disappear by moving the free into a SafeHandle finalizer; the guarded allocation at least turns such misuse into a loud crash instead of silent corruption.")]
+        Justification = "A leaked owner must not leak mlocked pages: they exhaust the platform locked-memory budget and hold the secret resident indefinitely. A span that outlives its owner is undefined behavior for any IMemoryOwner. The guarded allocation turns such misuse into a crash.")]
     ~SodiumMemoryOwner()
     {
         Dispose(disposing: false);
@@ -104,7 +107,8 @@ internal sealed unsafe class SodiumMemoryOwner: MemoryManager<byte>
 
 
     /// <summary>
-    /// Nothing to release: <see cref="Pin"/> takes no GC handle because native memory never moves.
+    /// There is nothing to release: <see cref="Pin"/> takes no GC handle because native memory
+    /// never moves.
     /// </summary>
     public override void Unpin()
     {
@@ -114,7 +118,7 @@ internal sealed unsafe class SodiumMemoryOwner: MemoryManager<byte>
     /// <summary>
     /// Zeroes and frees the allocation exactly once. <c>sodium_memzero</c> runs first as
     /// defense-in-depth, then <c>sodium_free</c> zeroes again, unlocks the pages, and releases
-    /// them. Safe to call concurrently and repeatedly.
+    /// them. It is safe to call concurrently and repeatedly.
     /// </summary>
     /// <param name="disposing">
     /// <see langword="true"/> from <see cref="IDisposable.Dispose"/>, <see langword="false"/> from

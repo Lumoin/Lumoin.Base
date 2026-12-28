@@ -27,14 +27,14 @@ public static class Utf8StringPoolMetrics
 
     /// <summary>
     /// Counter tracking total intern operations (hits plus misses).
-    /// Unit: operations (cumulative count)
+    /// The unit is operations (cumulative count).
     /// </summary>
     public static readonly string InternOperationsTotal = "Lumoin.Utf8StringPool.InternOperationsTotal";
 
 
     /// <summary>
     /// Counter tracking intern cache hits (an existing value returned without allocation).
-    /// Unit: operations (cumulative count)
+    /// The unit is operations (cumulative count).
     /// </summary>
     public static readonly string InternHitsTotal = "Lumoin.Utf8StringPool.InternHitsTotal";
 
@@ -42,7 +42,7 @@ public static class Utf8StringPoolMetrics
     /// <summary>
     /// Observable up-down counter tracking the number of unique values interned in the pool; it falls back to
     /// zero on <see cref="Utf8StringPool.Reset"/> and stops reporting once the pool is disposed.
-    /// Unit: strings (count)
+    /// The unit is strings (count).
     /// </summary>
     public static readonly string UniqueCount = "Lumoin.Utf8StringPool.UniqueCount";
 
@@ -50,7 +50,7 @@ public static class Utf8StringPoolMetrics
     /// <summary>
     /// Observable up-down counter tracking the total bytes interned in the pool; it falls back to zero on
     /// <see cref="Utf8StringPool.Reset"/> and stops reporting once the pool is disposed.
-    /// Unit: bytes
+    /// The unit is bytes.
     /// </summary>
     public static readonly string TotalBytesInterned = "Lumoin.Utf8StringPool.TotalBytesInterned";
 }

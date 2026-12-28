@@ -12,6 +12,10 @@ namespace Lumoin.Base.MemoryProtection.Tests;
 [TestClass]
 public static partial class TestAssemblySetup
 {
+    /// <summary>
+    /// Raises the working set limits of the test process on Windows to at least 32 MiB minimum and
+    /// 128 MiB maximum. On other platforms it does nothing.
+    /// </summary>
     [AssemblyInitialize]
     public static void EnsureLockedMemoryBudget(TestContext context)
     {
@@ -20,28 +24,30 @@ public static partial class TestAssemblySetup
             return;
         }
 
-        //Only ever grows the limits; an already larger host configuration is kept.
+        //The limits only grow; an already larger host configuration is kept.
         if(!GetProcessWorkingSetSize(CurrentProcessPseudoHandle, out nuint currentMinimum, out nuint currentMaximum))
         {
-            throw new InvalidOperationException($"GetProcessWorkingSetSize failed with Win32 error {Marshal.GetLastPInvokeError()}.");
+            throw new InvalidOperationException($"GetProcessWorkingSetSize failed with Win32 error '{Marshal.GetLastPInvokeError()}'.");
         }
 
         nuint minimum = nuint.Max(currentMinimum, (nuint)(32 * 1024 * 1024));
         nuint maximum = nuint.Max(currentMaximum, (nuint)(128 * 1024 * 1024));
         if(!SetProcessWorkingSetSize(CurrentProcessPseudoHandle, minimum, maximum))
         {
-            throw new InvalidOperationException($"SetProcessWorkingSetSize failed with Win32 error {Marshal.GetLastPInvokeError()}.");
+            throw new InvalidOperationException($"SetProcessWorkingSetSize failed with Win32 error '{Marshal.GetLastPInvokeError()}'.");
         }
     }
 
-    //The working set APIs accept the documented -1 pseudo-handle meaning the current process.
+    /// <summary>The -1 pseudo-handle, which the working set APIs accept as the current process.</summary>
     private static nint CurrentProcessPseudoHandle => -1;
 
+    /// <summary>Reads the minimum and maximum working set sizes of a process, in bytes.</summary>
     [LibraryImport("kernel32.dll", SetLastError = true)]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool GetProcessWorkingSetSize(nint process, out nuint minimumWorkingSetSize, out nuint maximumWorkingSetSize);
 
+    /// <summary>Sets the minimum and maximum working set sizes of a process, in bytes.</summary>
     [LibraryImport("kernel32.dll", SetLastError = true)]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     [return: MarshalAs(UnmanagedType.Bool)]

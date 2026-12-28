@@ -14,16 +14,16 @@ namespace Lumoin.Base.Libsodium;
 /// <remarks>
 /// <para>
 /// Secret material crosses this surface only as <see cref="Span{T}"/>/<see cref="ReadOnlySpan{T}"/>
-/// or as a raw pointer into caller-composed scratch memory — never as a naked <c>byte[]</c>.
+/// or as a raw pointer into caller-composed scratch memory — never as a <c>byte[]</c>.
 /// </para>
 /// <para>
 /// The scratch memory that holds the secret keys handed to the <c>nint</c> operations — libsodium's
 /// 64-byte expanded Ed25519 secret key form and the ML-KEM-768 and X-Wing secret keys — is composed
-/// by the CALLER as a <see cref="MemoryPool{T}"/> (see <see cref="AllocateSecretScratch"/>):
+/// by the caller as a <see cref="MemoryPool{T}"/> (see <see cref="AllocateSecretScratch"/>):
 /// a non-browser consumer composes guarded or locked native backing (the family memory-protection
 /// packages) and the secret key never touches managed memory; a browser-wasm consumer composes a
-/// managed or pinned pool, where the honest posture is zero-on-return — all wasm linear memory is
-/// JS-visible, and that difference is the caller's explicit choice, never silently implied parity.
+/// managed or pinned pool, where the posture is zero-on-return — all wasm linear memory is
+/// JS-visible, and that difference is the caller's explicit choice.
 /// </para>
 /// </remarks>
 public static class LibsodiumCrypto
@@ -40,8 +40,8 @@ public static class LibsodiumCrypto
     public const int Ed25519SecretKeyLength = 64;
 
     /// <summary>
-    /// The length in bytes of an Ed25519 seed (<c>crypto_sign_SEEDBYTES</c>) — the Ed25519 private-key
-    /// wire format used throughout the Lumoin family.
+    /// The length in bytes of an Ed25519 seed (<c>crypto_sign_SEEDBYTES</c>), the RFC 8032 Ed25519
+    /// private-key form.
     /// </summary>
     public const int Ed25519SeedLength = 32;
 
@@ -110,7 +110,7 @@ public static class LibsodiumCrypto
     /// backing field — at that read on CoreCLR — rather than on entry to every static method, giving
     /// <c>sodium_init</c> the thread-safe, run-once gate libsodium requires without any additional
     /// manual locking and letting argument validation in the public operations run ahead of the gate.
-    /// <see cref="EnsureInitialized"/> is the call-site-friendly entry point.
+    /// <see cref="EnsureInitialized"/> is the entry point call sites use.
     /// </remarks>
     private static bool IsInitialized { get; } = InitializeSodium();
 
@@ -127,9 +127,9 @@ public static class LibsodiumCrypto
 
 
     /// <summary>
-    /// Returns libsodium's compiled-in version string (e.g. <c>"1.0.22"</c>). Safe to call before
-    /// <see cref="EnsureInitialized"/>: the underlying native call returns a compiled-in constant
-    /// and touches no library state.
+    /// Returns libsodium's compiled-in version string (e.g. <c>"1.0.22"</c>). It is safe to call
+    /// before <see cref="EnsureInitialized"/>: the underlying native call returns a compiled-in
+    /// constant and touches no library state.
     /// </summary>
     /// <returns>The version string, or <c>"unknown"</c> if the native call returned no data.</returns>
     public static string GetVersionString()
@@ -529,7 +529,7 @@ public static class LibsodiumCrypto
         int result = NativeMethods.Init();
         if(result < 0)
         {
-            throw new InvalidOperationException($"libsodium failed to initialize: sodium_init() returned {result}.");
+            throw new InvalidOperationException($"libsodium failed to initialize: sodium_init() returned '{result}'.");
         }
 
         return true;

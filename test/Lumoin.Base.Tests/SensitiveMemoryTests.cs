@@ -15,21 +15,25 @@ public sealed class SensitiveMemoryTests
     private sealed class TestDocument(IMemoryOwner<byte> owner, Tag tag, Activity? lifetime = null): SensitiveMemory(owner, tag, lifetime);
 
     /// <summary>
-    /// An owner over a caller-held array, whose Dispose does NOT clear, so a test can observe that
+    /// An owner over a caller-held array, whose Dispose does not clear, so a test can observe that
     /// SensitiveMemory.Dispose itself wiped the bytes.
     /// </summary>
     private sealed class HeldOwner(byte[] buffer): IMemoryOwner<byte>
     {
+        /// <summary>The caller-held array.</summary>
         public byte[] Buffer => buffer;
 
+        /// <summary>The whole caller-held array.</summary>
         public Memory<byte> Memory => buffer;
 
+        /// <summary>Does nothing; the array keeps its content.</summary>
         public void Dispose()
         {
         }
     }
 
 
+    /// <summary>The read-only span and the read-only memory both expose the owned bytes.</summary>
     [TestMethod]
     public void ExposesTheBytesAsReadOnly()
     {
@@ -41,6 +45,7 @@ public sealed class SensitiveMemoryTests
     }
 
 
+    /// <summary>Dispose zeroes the bytes of the owned buffer.</summary>
     [TestMethod]
     public void DisposeClearsTheUnderlyingBytes()
     {
@@ -54,6 +59,9 @@ public sealed class SensitiveMemoryTests
     }
 
 
+    /// <summary>
+    /// <c>AsReadOnlySpan</c> on a disposed instance throws <see cref="ObjectDisposedException"/>.
+    /// </summary>
     [TestMethod]
     public void AccessingAfterDisposeThrows()
     {
@@ -64,6 +72,9 @@ public sealed class SensitiveMemoryTests
     }
 
 
+    /// <summary>
+    /// <c>AsReadOnlyMemory</c> on a disposed instance throws <see cref="ObjectDisposedException"/>.
+    /// </summary>
     [TestMethod]
     public void AsReadOnlyMemoryAfterDisposeThrows()
     {
@@ -74,6 +85,7 @@ public sealed class SensitiveMemoryTests
     }
 
 
+    /// <summary>A second dispose does not throw and leaves the bytes zeroed.</summary>
     [TestMethod]
     public void DisposingTwiceDoesNotThrow()
     {
@@ -87,6 +99,10 @@ public sealed class SensitiveMemoryTests
     }
 
 
+    /// <summary>
+    /// Instances with equal bytes are equal and have the same hash code, and instances with different bytes
+    /// are not equal.
+    /// </summary>
     [TestMethod]
     public void EqualityIsByContent()
     {
@@ -100,6 +116,7 @@ public sealed class SensitiveMemoryTests
     }
 
 
+    /// <summary>The constructor throws <see cref="ArgumentNullException"/> for a null owner.</summary>
     [TestMethod]
     public void ConstructorRejectsNullOwner()
     {
@@ -107,6 +124,7 @@ public sealed class SensitiveMemoryTests
     }
 
 
+    /// <summary>Dispose stops the lifetime activity and tags it with the lifetime in milliseconds.</summary>
     [TestMethod]
     public void LifetimeActivityIsStoppedAndStampedOnDispose()
     {
@@ -130,6 +148,10 @@ public sealed class SensitiveMemoryTests
     }
 
 
+    /// <summary>
+    /// An instance over <see cref="EmptyMemoryOwner.Instance"/> stays readable and empty after it is
+    /// disposed.
+    /// </summary>
     [TestMethod]
     public void DisposingEmptyOwnerBackedValueDoesNotPoisonTheSingleton()
     {

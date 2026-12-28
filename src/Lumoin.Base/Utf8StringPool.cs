@@ -63,16 +63,37 @@ public sealed class Utf8StringPool: IDisposable
     /// <summary>Maximum UTF-8 byte count encoded on the stack in <see cref="Intern(string)"/>.</summary>
     private const int MaxStackallocBytes = 256;
 
+    /// <summary>The pool the arena slabs are rented from.</summary>
     private MemoryPool<byte> Pool { get; }
+
+    /// <summary>Whether this instance disposes <see cref="Pool"/> when it is disposed.</summary>
     private bool OwnsPool { get; }
+
+    /// <summary>The byte size of each arena slab.</summary>
     private int SlabSize { get; }
+
+    /// <summary>How the arena memory is backed.</summary>
     private AllocationKind AllocationKind { get; }
+
+    /// <summary>Whether <see cref="Intern(ReadOnlySpan{byte})"/> rejects bytes that are not well-formed UTF-8.</summary>
     private bool ValidateOnIntern { get; }
+
+    /// <summary>The comparer defining hashing and equality for interned values.</summary>
     private Utf8StringComparer Comparer { get; }
+
+    /// <summary>Every rented arena buffer; all are disposed in bulk.</summary>
     private List<IMemoryOwner<byte>> Slabs { get; } = [];
+
+    /// <summary>The interned values.</summary>
     private HashSet<Utf8String> Table { get; }
+
+    /// <summary>The span-keyed face of <see cref="Table"/>.</summary>
     private HashSet<Utf8String>.AlternateLookup<ReadOnlySpan<byte>> ByBytes { get; }
+
+    /// <summary>Counts every intern operation (hit or miss), or <see langword="null"/> when no meter was supplied.</summary>
     private Counter<long>? InternOperationsCounter { get; }
+
+    /// <summary>Counts intern cache hits, or <see langword="null"/> when no meter was supplied.</summary>
     private Counter<long>? InternHitsCounter { get; }
 
     /// <summary>
@@ -82,8 +103,14 @@ public sealed class Utf8StringPool: IDisposable
     [SuppressMessage("Usage", "CA2213:Disposable fields should be disposed",
         Justification = "The active slab is tracked in the slabs list and disposed in bulk during Dispose.")]
     private IMemoryOwner<byte> CurrentOwner { get; set; }
+
+    /// <summary>The memory of the active arena slab.</summary>
     private Memory<byte> CurrentBuffer { get; set; }
+
+    /// <summary>The write offset into the active arena slab.</summary>
     private int Position { get; set; }
+
+    /// <summary>Whether this pool has been disposed.</summary>
     private bool Disposed { get; set; }
 
 
@@ -128,6 +155,14 @@ public sealed class Utf8StringPool: IDisposable
     }
 
 
+    /// <summary>Initializes a pool over <paramref name="pool"/>; both public constructors delegate here.</summary>
+    /// <param name="pool">The pool to rent arena slabs from.</param>
+    /// <param name="ownsPool">Whether this instance disposes <paramref name="pool"/>.</param>
+    /// <param name="slabSize">The byte size of each arena slab.</param>
+    /// <param name="allocationKind">How interned arena memory is backed. A non-<see cref="AllocationKind.Managed"/> kind requires <paramref name="pool"/> to be a <see cref="BaseMemoryPool"/>.</param>
+    /// <param name="comparer">The comparer that defines hashing/equality, or <see langword="null"/> for <see cref="Utf8StringComparer.Ordinal"/>.</param>
+    /// <param name="validateOnIntern">When <see langword="true"/>, <see cref="Intern(ReadOnlySpan{byte})"/> rejects bytes that are not well-formed UTF-8.</param>
+    /// <param name="meter">Optional meter for intern metrics. When <see langword="null"/>, no intern metrics are recorded.</param>
     private Utf8StringPool(
         MemoryPool<byte> pool,
         bool ownsPool,
@@ -143,7 +178,7 @@ public sealed class Utf8StringPool: IDisposable
         if(allocationKind != AllocationKind.Managed && pool is not BaseMemoryPool)
         {
             throw new ArgumentException(
-                "A non-Managed AllocationKind requires a BaseMemoryPool; the abstract MemoryPool<byte> seam cannot honor memory protection.",
+                "A non-Managed AllocationKind requires a BaseMemoryPool. The abstract MemoryPool<byte> seam cannot honor memory protection.",
                 nameof(allocationKind));
         }
 
@@ -389,10 +424,12 @@ public sealed class Utf8StringPool: IDisposable
     }
 
 
+    /// <summary>Creates the private <see cref="BaseMemoryPool"/> the pool owns: one segment per slab class, tracing off.</summary>
+    /// <returns>A new pool.</returns>
     private static BaseMemoryPool CreateDefaultPool()
     {
-        //One segment per slab class so each 64 KB rental is exact (no 4x over-allocation), and tracing
-        //off because an arena's many rentals would otherwise flood the activity stream.
+        //The pool keeps one segment per slab class so each 64 KB rental is exact (no 4x over-allocation), and
+        //tracing is off because an arena's many rentals would otherwise flood the activity stream.
         return new BaseMemoryPool(
             new Meter(BaseMemoryPoolMetrics.MeterName, "1.0.0"),
             capacityStrategy: static _ => 1,
@@ -400,6 +437,9 @@ public sealed class Utf8StringPool: IDisposable
     }
 
 
+    /// <summary>Rents <paramref name="size"/> bytes from the underlying pool, backed per <see cref="AllocationKind"/>.</summary>
+    /// <param name="size">The number of bytes to rent.</param>
+    /// <returns>The owner of the rented buffer.</returns>
     private IMemoryOwner<byte> RentBuffer(int size)
     {
         //Managed goes through the abstract seam; a protected kind is only reachable when the pool is a
@@ -410,6 +450,9 @@ public sealed class Utf8StringPool: IDisposable
     }
 
 
+    /// <summary>Copies <paramref name="source"/> into arena memory and returns a view over the copy, stamped with the comparer's hash.</summary>
+    /// <param name="source">The UTF-8 bytes to copy.</param>
+    /// <returns>A <see cref="Utf8String"/> over the arena copy.</returns>
     private Utf8String Allocate(ReadOnlySpan<byte> source)
     {
         //The comparer owns the hashing regime; compute the stamp through it so the stored hash is

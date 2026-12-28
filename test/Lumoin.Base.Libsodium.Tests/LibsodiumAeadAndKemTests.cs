@@ -12,9 +12,13 @@ namespace Lumoin.Base.Libsodium.Tests;
 [TestClass]
 public sealed class LibsodiumAeadAndKemTests
 {
+    /// <summary>The context of the running test.</summary>
     public TestContext TestContext { get; set; } = null!;
 
 
+    /// <summary>
+    /// <c>AllocateSecretScratch</c> rejects a null pool, a null failure message and a non-positive length.
+    /// </summary>
     [TestMethod]
     public void AllocateSecretScratchValidatesArguments()
     {
@@ -29,6 +33,10 @@ public sealed class LibsodiumAeadAndKemTests
     }
 
 
+    /// <summary>
+    /// An XChaCha20-Poly1305 ciphertext differs from its plaintext and decrypts back to it under the
+    /// same key, nonce and associated data.
+    /// </summary>
     [TestMethod]
     public void AeadRoundTripsAndAuthenticates()
     {
@@ -39,7 +47,7 @@ public sealed class LibsodiumAeadAndKemTests
         LibsodiumCrypto.RandomBytes(key);
         LibsodiumCrypto.RandomBytes(nonce);
 
-        ReadOnlySpan<byte> message = "The family builds its own native assets."u8;
+        ReadOnlySpan<byte> message = "A message for the round trip."u8;
         ReadOnlySpan<byte> associatedData = "header"u8;
 
         Span<byte> ciphertext = stackalloc byte[message.Length + LibsodiumCrypto.XChaCha20Poly1305TagLength];
@@ -54,6 +62,10 @@ public sealed class LibsodiumAeadAndKemTests
     }
 
 
+    /// <summary>
+    /// XChaCha20-Poly1305 decryption fails for a flipped ciphertext bit, for other associated data and
+    /// for another nonce, and succeeds for the original inputs.
+    /// </summary>
     [TestMethod]
     public void AeadRejectsTamperedCiphertextAssociatedDataAndNonce()
     {
@@ -93,6 +105,10 @@ public sealed class LibsodiumAeadAndKemTests
     }
 
 
+    /// <summary>
+    /// ML-KEM-768 derives the same public key from the same seed, both sides derive the same shared
+    /// secret, and a tampered ciphertext decapsulates to a different secret.
+    /// </summary>
     [TestMethod]
     public void MlKem768RoundTripsWithImplicitRejection()
     {
@@ -109,7 +125,7 @@ public sealed class LibsodiumAeadAndKemTests
             secretKey = (nint)secretKeyHandle.Pointer;
         }
 
-        //Deterministic derivation: the same seed must yield the same public key twice.
+        //The same seed must yield the same public key twice.
         Span<byte> seed = stackalloc byte[LibsodiumCrypto.MlKem768SeedLength];
         LibsodiumCrypto.RandomBytes(seed);
         byte[] publicKey = new byte[LibsodiumCrypto.MlKem768PublicKeyLength];
@@ -126,8 +142,8 @@ public sealed class LibsodiumAeadAndKemTests
         Assert.AreEqual(0, LibsodiumCrypto.MlKem768Decapsulate(decapsulated, ciphertext, secretKey), "Decapsulation should succeed.");
         Assert.AreSequenceEqual(encapsulated, decapsulated, "Both sides must derive the same shared secret.");
 
-        //FIPS 203 implicit rejection: a tampered ciphertext still decapsulates with return code 0,
-        //but the derived secret must silently differ from the encapsulator's.
+        //Under FIPS 203 implicit rejection a tampered ciphertext still decapsulates with return code 0,
+        //but the derived secret must differ from the encapsulator's.
         ciphertext[0] ^= 0x01;
         Span<byte> rejected = stackalloc byte[LibsodiumCrypto.MlKem768SharedSecretLength];
         Assert.AreEqual(0, LibsodiumCrypto.MlKem768Decapsulate(rejected, ciphertext, secretKey),
@@ -137,6 +153,10 @@ public sealed class LibsodiumAeadAndKemTests
     }
 
 
+    /// <summary>
+    /// X-Wing derives the same public key from the same seed, both sides derive the same shared secret,
+    /// and a tampered ciphertext decapsulates to a different secret.
+    /// </summary>
     [TestMethod]
     public void XWingRoundTripsWithImplicitRejection()
     {

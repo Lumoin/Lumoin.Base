@@ -1,9 +1,9 @@
 # Runs Stryker.NET mutation testing for each MSTest/Microsoft.Testing.Platform test
 # project in turn, invoked from inside the test project directory. Every test project
-# here references BOTH the dependency-free Lumoin.Base leaf AND its own specific
+# here references both the dependency-free Lumoin.Base leaf and its own specific
 # project, so Stryker's project auto-detection is always ambiguous (it errors out
 # with "Test project contains more than one project reference"); --project is passed
-# explicitly per test project to select the project that project is actually testing.
+# explicitly per test project to select the project that project is testing.
 #
 # Usage:
 #   .\run-stryker.ps1                              # run for all three test projects
@@ -29,7 +29,7 @@ if($TestProject)
 {
     if($testProjects -notcontains $TestProject)
     {
-        Write-Error "Unknown test project '$TestProject'. Expected one of: $($testProjects -join ', ')."
+        Write-Error "Unknown test project '$TestProject'. Expected one of: '$($testProjects -join ', ')'."
         exit 1
     }
     $testProjects = @($TestProject)
@@ -49,7 +49,7 @@ foreach($project in $testProjects)
         New-Item -ItemType Directory -Path $outputDir -Force | Out-Null
     }
 
-    Write-Host "Running Stryker for $project..."
+    Write-Host "Running Stryker for '$project'."
 
     Push-Location $testProjectDir
     try
@@ -64,7 +64,7 @@ foreach($project in $testProjects)
 
     if($exitCode -ne 0)
     {
-        Write-Error "Stryker failed for $project (exit code $exitCode)."
+        Write-Error "Stryker failed for '$project' (exit code '$exitCode')."
         exit $exitCode
     }
 
@@ -74,10 +74,10 @@ foreach($project in $testProjects)
 
     if($report)
     {
-        Write-Host "Stryker HTML report for $project`: $($report.FullName)"
+        Write-Host "Stryker HTML report for '$project': '$($report.FullName)'."
     }
     else
     {
-        Write-Host "Stryker finished for $project; no mutation-report.html found under $outputDir."
+        Write-Host "Stryker finished for '$project'. No mutation-report.html was found under '$outputDir'."
     }
 }

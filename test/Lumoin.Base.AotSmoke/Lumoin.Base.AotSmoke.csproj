@@ -1,0 +1,70 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+
+    <!-- The native AOT host of the smoke program: dotnet publish compiles it and the three
+         libraries to one native executable, which then runs the same checks as the browser app. -->
+    <PublishAot>true</PublishAot>
+
+    <!-- Obtaining the scratch pointer from MemoryHandle.Pointer requires unsafe context. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+
+    <!-- A smoke host prints fixed literals to the console, so the resource-table rule (CA1303)
+         is off. -->
+    <NoWarn>$(NoWarn);CA1303</NoWarn>
+
+    <!-- This project is outside the locked-restore solution build and absent from
+         Lumoin.Base.slnx. The ILCompiler and runtime packs it restores follow the SDK pin
+         (global.json), so it has no lock file. A publish that names no runtime targets the host
+         and leaves the committed lock files of the referenced projects unchanged. -->
+    <RestorePackagesWithLockFile>false</RestorePackagesWithLockFile>
+
+    <!-- The publish reports every trim and AOT finding of the rooted libraries below, each on its
+         own line, and Directory.Build.props turns them into errors. -->
+    <SuppressTrimAnalysisWarnings>false</SuppressTrimAnalysisWarnings>
+    <TrimmerSingleWarn>false</TrimmerSingleWarn>
+  </PropertyGroup>
+
+  <!-- Directory.Build.props adds SupportedPlatform browser to every non-Tests project. This host
+       never runs in a browser and calls the guarded and the locked memory tiers, which do not
+       exist there. -->
+  <ItemGroup>
+    <SupportedPlatform Remove="browser" />
+  </ItemGroup>
+
+  <!-- The entry point and the shared checks are the browser app's own files. Only the host checks
+       differ, and each host has its own. -->
+  <ItemGroup>
+    <Compile Include="../Lumoin.Base.Libsodium.WasmSmoke/Program.cs" Link="Program.cs" />
+    <Compile Include="../Lumoin.Base.Libsodium.WasmSmoke/SmokeRun.cs" Link="SmokeRun.cs" />
+    <Compile Include="../Lumoin.Base.Libsodium.WasmSmoke/BaseChecks.cs" Link="BaseChecks.cs" />
+    <Compile Include="../Lumoin.Base.Libsodium.WasmSmoke/LibsodiumChecks.cs" Link="LibsodiumChecks.cs" />
+  </ItemGroup>
+
+  <!-- The libraries are rooted whole: the publish analyses and compiles every member of them, not
+       only what the smoke program reaches. -->
+  <ItemGroup>
+    <TrimmerRootAssembly Include="Lumoin.Base" />
+    <TrimmerRootAssembly Include="Lumoin.Base.Libsodium" />
+    <TrimmerRootAssembly Include="Lumoin.Base.MemoryProtection" />
+  </ItemGroup>
+
+  <!-- The libsodium shared library comes in via -p:LibsodiumNativeLibrary=<path> and is published
+       beside the executable, where a package consumer's publish puts the one from
+       runtimes/<rid>/native. Without it the project still compiles, but the libsodium checks fail
+       at the first native call. -->
+  <ItemGroup Condition="'$(LibsodiumNativeLibrary)' != ''">
+    <None Include="$(LibsodiumNativeLibrary)" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/Lumoin.Base/Lumoin.Base.csproj" />
+    <ProjectReference Include="../../src/Lumoin.Base.Libsodium/Lumoin.Base.Libsodium.csproj" />
+    <ProjectReference Include="../../src/Lumoin.Base.MemoryProtection/Lumoin.Base.MemoryProtection.csproj" />
+  </ItemGroup>
+
+</Project>

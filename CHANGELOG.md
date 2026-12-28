@@ -167,6 +167,8 @@ and this project adheres to [Semantic Versioning](http://semver.org/).
   and `Utf8StringInternerMetrics` are documented as up-down counters; `Utf8StringPool.Intern(string)`
   documents its U+FFFD replacement; `Lumoin.Base.Libsodium`'s docs describe the natives shipping
   inside the package and the `beforefieldinit` initialization gate.
+- The build runs a smoke program AOT-compiled in the browser runtime and as a native AOT
+  executable, with the library assemblies rooted whole.
 
 ### Fixed
 
@@ -180,3 +182,5 @@ and this project adheres to [Semantic Versioning](http://semver.org/).
   reports to the smoke app. The 0.0.13 archive was built with an upstream emsdk at the version
   in the pack directory name (6.0.2), which the RC1 packs mislabel (they carry 6.0.3), so every
   consumer saw `LUMOIN0001` although the objects linked and ran.
+- A native AOT app on Linux loads the `libsodium` published beside it: the imports search the
+  application directory.

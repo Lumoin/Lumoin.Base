@@ -7,28 +7,59 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <IsPackable>false</IsPackable>
 
-    <!-- Same reason as the shipping library and its test project: obtaining the scratch pointer
-         from MemoryHandle.Pointer requires unsafe context. -->
+    <!-- Obtaining the scratch pointer from MemoryHandle.Pointer requires unsafe context. -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
 
-    <!-- A smoke host, not a shippable library: trim/AOT analyzers and the resource-table rule for
-         console literals (CA1303) would only produce noise here, matching the test projects. -->
+    <!-- This is a smoke host, not a shippable library, so the trim and AOT analyzers and the
+         resource-table rule for console literals (CA1303) are off, as in the test projects. -->
     <EnableTrimAnalyzer>false</EnableTrimAnalyzer>
     <EnableAotAnalyzer>false</EnableAotAnalyzer>
     <NoWarn>$(NoWarn);CA1303</NoWarn>
 
-    <!-- Not part of the locked-restore solution build (deliberately absent from Lumoin.Base.slnx):
-         only the wasm-smoke workflow restores this project, on the repository's SDK pin
-         (global.json), whose implicit net11.0 package graph shifts per SDK release, so a committed
-         lock file would churn without adding integrity. Restoring it on that pin leaves the
+    <!-- This project is outside the locked-restore solution build and absent from
+         Lumoin.Base.slnx. Its implicit net11.0 package graph follows the SDK pin (global.json)
+         and shifts per SDK release, so it has no lock file. Restoring it on that pin leaves the
          referenced projects' committed packages.lock.json files unchanged. -->
     <RestorePackagesWithLockFile>false</RestorePackagesWithLockFile>
 
-    <!-- Relink dotnet.wasm with the family-built static libsodium. The archive path comes in via
-         -p:LibsodiumStaticLibrary=<path to libsodium.a>; without it the project still compiles but
-         the smoke run would fail at the first native call — the workflow always passes it. -->
+    <!-- dotnet.wasm is relinked with the static libsodium archive that
+         -p:LibsodiumStaticLibrary=<path to libsodium.a> names. Without it the project compiles,
+         but the libsodium checks fail at the first native call. -->
     <WasmBuildNative Condition="'$(LibsodiumStaticLibrary)' != ''">true</WasmBuildNative>
+
+    <!-- The WebAssembly SDK switches System.Diagnostics.Metrics off unless the app asks for it
+         (MetricsSupport defaults to false in WasmApp.Common.targets), and then every meter of the
+         libraries records nothing. The smoke asks for it, so the instruments run in the browser
+         and their checks mean something there. -->
+    <MetricsSupport>true</MetricsSupport>
+
+    <!-- The publish reports every trim and AOT finding of the rooted libraries below, each on its
+         own line, and Directory.Build.props turns them into errors. -->
+    <SuppressTrimAnalysisWarnings>false</SuppressTrimAnalysisWarnings>
+    <TrimmerSingleWarn>false</TrimmerSingleWarn>
   </PropertyGroup>
+
+  <!-- -p:RunAOTCompilation=true publishes the same app ahead-of-time compiled. That publish has
+       output and intermediate directories of its own, so it and an interpreted publish never
+       reuse each other's native build or bundle. -->
+  <PropertyGroup Condition="'$(RunAOTCompilation)' == 'true'">
+    <OutputPath>bin/aot/$(Configuration)/</OutputPath>
+    <IntermediateOutputPath>obj/aot/$(Configuration)/</IntermediateOutputPath>
+  </PropertyGroup>
+
+  <!-- The host label in the result line is a partial-class part of HostChecks, one per kind of
+       publish. -->
+  <ItemGroup>
+    <Compile Remove="HostChecks.Interpreted.cs" Condition="'$(RunAOTCompilation)' == 'true'" />
+    <Compile Remove="HostChecks.Aot.cs" Condition="'$(RunAOTCompilation)' != 'true'" />
+  </ItemGroup>
+
+  <!-- The libraries are rooted whole: the publish analyses and compiles every member of them, not
+       only what the smoke program reaches. -->
+  <ItemGroup>
+    <TrimmerRootAssembly Include="Lumoin.Base" />
+    <TrimmerRootAssembly Include="Lumoin.Base.Libsodium" />
+  </ItemGroup>
 
   <ItemGroup Condition="'$(LibsodiumStaticLibrary)' != ''">
     <NativeFileReference Include="$(LibsodiumStaticLibrary)" />
