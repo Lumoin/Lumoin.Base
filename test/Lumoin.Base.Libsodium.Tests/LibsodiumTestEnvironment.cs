@@ -1,11 +1,3 @@
-// Family provenance rule (no middleman binaries): the libsodium native library consumed by this
-// binding is never a third-party repackaging (libsodium NuGet, NSec, LibSodium.Net); the binaries
-// ship inside Lumoin.Base.Libsodium, built by main.yml's natives jobs from pinned upstream source.
-// LUMOIN_SODIUM_LIBRARY points this suite at one specific libsodium binary: the host natives jobs
-// (win/linux/osx) set it to the binary they just built so the suite proves it before packing
-// (skipped: 0 is the gate; the cross-compiled Android and Apple binaries ship on provenance instead),
-// and a developer sets it to a local build from the same pinned source.
-
 using System.Reflection;
 using System.Runtime.InteropServices;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -20,12 +12,16 @@ namespace Lumoin.Base.Libsodium.Tests;
 [TestClass]
 public static class LibsodiumTestEnvironment
 {
-    //Probes availability at most once per process. LibsodiumCrypto's initialization gate is its
-    //beforefieldinit type initializer, so a failed sodium_init is sticky for the whole process either
-    //way; caching here just avoids re-throwing through the type initializer on every RequireSodium call.
+    /// <summary>
+    /// Whether libsodium is available, probed at most once per process. LibsodiumCrypto's initialization
+    /// gate is its beforefieldinit type initializer, so a failed sodium_init is sticky for the whole
+    /// process, and the cached value avoids re-throwing through the type initializer on every
+    /// RequireSodium call.
+    /// </summary>
     private static Lazy<bool> IsAvailable { get; } = new(ProbeAvailability);
 
 
+    /// <summary>Installs the libsodium import resolver on the assembly of the binding.</summary>
     [AssemblyInitialize]
     public static void Initialize(TestContext context)
     {
@@ -33,9 +29,12 @@ public static class LibsodiumTestEnvironment
     }
 
 
-    //Only intercepts the "libsodium" module, and only when LUMOIN_SODIUM_LIBRARY names a file that
-    //exists; otherwise returning 0 falls through to the default probing (application directory,
-    //runtimes/<rid>/native package assets, OS loader paths), so an installed system library still works.
+    /// <summary>
+    /// Resolves the "libsodium" module to the file LUMOIN_SODIUM_LIBRARY names, when that file exists.
+    /// In every other case it returns 0, which falls through to the default probing (application
+    /// directory, runtimes/&lt;rid&gt;/native package assets, OS loader paths), so an installed system
+    /// library still works.
+    /// </summary>
     private static nint ResolveLibsodium(string libraryName, Assembly assembly, DllImportSearchPath? searchPath)
     {
         if(libraryName == "libsodium")
@@ -52,22 +51,24 @@ public static class LibsodiumTestEnvironment
 
 
     /// <summary>
-    /// Marks the calling test inconclusive with a standard, actionable message when libsodium is not
-    /// available on this host.
+    /// Marks the calling test inconclusive when libsodium is not available on this host.
     /// </summary>
     public static void RequireSodium()
     {
         if(!IsAvailable.Value)
         {
-            Assert.Inconclusive("libsodium native library is not available on this host; set LUMOIN_SODIUM_LIBRARY to a locally built libsodium to run this test.");
+            Assert.Inconclusive("The libsodium native library is not available on this host. LUMOIN_SODIUM_LIBRARY names the libsodium binary the suite loads.");
         }
     }
 
 
-    //GetVersionString is a plain P/Invoke that touches no library state, so an absent native library
-    //surfaces directly as DllNotFoundException — or as TypeInitializationException wrapping it when the
-    //runtime chose to run LibsodiumCrypto's beforefieldinit type initializer (sodium_init) first.
-    //EntryPointNotFoundException covers a resolver returning a library that is not libsodium at all.
+    /// <summary>
+    /// Probes whether the native library loads. GetVersionString is a P/Invoke that touches no library
+    /// state, so an absent native library surfaces as DllNotFoundException, or as
+    /// TypeInitializationException wrapping it when the runtime runs LibsodiumCrypto's beforefieldinit
+    /// type initializer (sodium_init) first. EntryPointNotFoundException covers a resolver returning a
+    /// library that is not libsodium.
+    /// </summary>
     private static bool ProbeAvailability()
     {
         try

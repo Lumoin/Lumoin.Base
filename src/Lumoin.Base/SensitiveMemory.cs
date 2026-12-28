@@ -37,7 +37,7 @@ public abstract class SensitiveData
 /// </summary>
 /// <remarks>
 /// <para>
-/// Nothing here is specific to cryptography; it is equally the right carrier for potentially sensitive business,
+/// Nothing here is specific to cryptography; it equally carries potentially sensitive business,
 /// financial, or reporting bytes. Higher layers derive concrete types (a serialized document, a key) that add
 /// domain accessors. Equality is by content (constant in shape, not constant-time), so two values with identical
 /// bytes are equal regardless of concrete type.
@@ -56,16 +56,17 @@ public abstract class SensitiveData
 /// <strong>OpenTelemetry lifetime spans.</strong> When an <see cref="Activity"/> is supplied at
 /// construction, this class bounds it to the value's lifetime — stopping it on disposal and stamping
 /// <see cref="SensitiveMemoryTelemetry.LifetimeMs"/>. The caller starts the activity and stamps whatever
-/// domain-specific provenance it needs (for cryptographic material the crypto backend stamps provider /
-/// library / class / operation attributes for CBOM traceability); this primitive contributes only the
-/// neutral lifetime duration. Pass <see langword="null"/> (the default) when no OTel listener is active —
-/// that path is zero-cost.
+/// domain-specific provenance it needs; this primitive contributes only the neutral lifetime duration.
+/// Pass <see langword="null"/> (the default) when no OTel listener is active — that path is zero-cost.
 /// </para>
 /// </remarks>
 [DebuggerDisplay("{DebuggerDisplay,nq}")]
 public abstract class SensitiveMemory: SensitiveData, IDisposable, IEquatable<SensitiveMemory>
 {
+    /// <summary>Whether this instance has been disposed.</summary>
     private bool Disposed { get; set; }
+
+    /// <summary>The activity bounded to this value's lifetime, or <see langword="null"/> when none was supplied.</summary>
     private Activity? Lifetime { get; }
 
 
@@ -137,9 +138,8 @@ public abstract class SensitiveMemory: SensitiveData, IDisposable, IEquatable<Se
 
         if(disposing)
         {
-            //Clear in case the underlying owner does not wipe on return; pooled owners also clear, so this is
-            //belt-and-suspenders for the sensitive case. House discipline is
-            //CryptographicOperations.ZeroMemory (never Span.Clear), which the compiler cannot elide.
+            //The bytes are cleared here in case the underlying owner does not wipe on return; pooled owners
+            //also clear. CryptographicOperations.ZeroMemory is a clear the compiler cannot elide.
             CryptographicOperations.ZeroMemory(MemoryOwner.Memory.Span);
             MemoryOwner.Dispose();
 

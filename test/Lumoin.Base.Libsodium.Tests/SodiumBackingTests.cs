@@ -15,9 +15,11 @@ namespace Lumoin.Base.Libsodium.Tests;
 [TestClass]
 public sealed class SodiumBackingTests
 {
+    /// <summary>The context of the running test.</summary>
     public TestContext TestContext { get; set; } = null!;
 
 
+    /// <summary><c>Allocate</c> rejects a zero size and a negative size.</summary>
     [TestMethod]
     public void AllocateRejectsNonPositiveSizes()
     {
@@ -28,6 +30,10 @@ public sealed class SodiumBackingTests
     }
 
 
+    /// <summary>
+    /// <c>Allocate</c> returns the requested size on a host with libsodium, and on a host without it
+    /// throws an <see cref="InvalidOperationException"/> whose message names libsodium.
+    /// </summary>
     [TestMethod]
     public void AllocateAndAvailabilityAgree()
     {
@@ -41,7 +47,8 @@ public sealed class SodiumBackingTests
         else
         {
             //The probe's failure reason is the operator's only diagnostic when a host is
-            //misconfigured, so the message must stay actionable, not just the right type.
+            //misconfigured, so the message must name the failure reason, beside the exception being
+            //of the right type.
             var exception = Assert.ThrowsExactly<InvalidOperationException>(() => SodiumBacking.Allocate(16));
             Assert.Contains("libsodium", exception.Message,
                 "The unavailability exception must carry the probe's failure reason.");
@@ -49,6 +56,10 @@ public sealed class SodiumBackingTests
     }
 
 
+    /// <summary>
+    /// An allocation has exactly the requested length and is writable and readable at its first and
+    /// last byte.
+    /// </summary>
     [TestMethod]
     public void AllocateReturnsExactSizeAndUsableMemory()
     {
@@ -59,7 +70,7 @@ public sealed class SodiumBackingTests
         foreach(int size in sizes)
         {
             using var owner = SodiumBacking.Allocate(size);
-            Assert.HasCount(size, owner.Memory, $"Allocate({size}) should return exactly {size} bytes.");
+            Assert.HasCount(size, owner.Memory, $"An allocation of size '{size}' should return exactly '{size}' bytes.");
 
             owner.Memory.Span.Fill(0xAB);
             Assert.AreEqual<byte>(0xAB, owner.Memory.Span[0], "First byte should be writable and readable.");
@@ -68,13 +79,14 @@ public sealed class SodiumBackingTests
     }
 
 
+    /// <summary>Two live allocations of the same size do not share memory.</summary>
     [TestMethod]
     public void AllocationsAreIndependent()
     {
         LibsodiumTestEnvironment.RequireSodium();
 
-        //Mirrors NativeRentalsAreNotSlabPooled in BaseMemoryPoolTests: two live guarded allocations of
-        //the same size must be backed by distinct memory, never aliasing.
+        //Two live guarded allocations of the same size must be backed by distinct memory, never
+        //aliasing, as NativeRentalsAreNotSlabPooled in BaseMemoryPoolTests holds for the pool.
         using var a = SodiumBacking.Allocate(32);
         using var b = SodiumBacking.Allocate(32);
 
@@ -86,6 +98,7 @@ public sealed class SodiumBackingTests
     }
 
 
+    /// <summary>A second <c>Dispose</c> of an owner does not throw.</summary>
     [TestMethod]
     public void DisposeIsIdempotent()
     {
@@ -101,6 +114,9 @@ public sealed class SodiumBackingTests
     }
 
 
+    /// <summary>
+    /// A disposed owner throws <see cref="ObjectDisposedException"/> from <c>Memory</c> and from <c>Pin</c>.
+    /// </summary>
     [TestMethod]
     public void MemoryAccessAfterDisposeThrows()
     {
@@ -118,6 +134,10 @@ public sealed class SodiumBackingTests
     }
 
 
+    /// <summary>
+    /// <c>Pin</c> rejects a negative element index and one past the length, and accepts zero and the
+    /// length itself.
+    /// </summary>
     [TestMethod]
     public void PinBoundsAreValidated()
     {
@@ -138,6 +158,7 @@ public sealed class SodiumBackingTests
     }
 
 
+    /// <summary>The handle from <c>Pin</c> at an element index points at that byte of the allocation.</summary>
     [TestMethod]
     public unsafe void PinAtANonZeroOffsetAddressesThatByte()
     {
@@ -161,6 +182,9 @@ public sealed class SodiumBackingTests
     }
 
 
+    /// <summary>
+    /// Concurrent disposals of one owner free its allocation once and leave the owner disposed.
+    /// </summary>
     [TestMethod]
     public async Task ConcurrentDisposeFreesExactlyOnce()
     {
@@ -169,7 +193,7 @@ public sealed class SodiumBackingTests
         //The owner's contract says concurrent disposals free exactly once (the pointer is claimed
         //by atomic exchange). Race several disposers through a start gate; the signal is the
         //absence of a double-free — libsodium aborts the process or corrupts its allocator state
-        //on one — and the owner being properly disposed afterwards.
+        //on one — and the owner being disposed afterwards.
         var owner = SodiumBacking.Allocate(64);
         owner.Memory.Span.Fill(0xC3);
 
@@ -184,10 +208,11 @@ public sealed class SodiumBackingTests
         await Task.WhenAll(disposers).ConfigureAwait(false);
 
         Assert.ThrowsExactly<ObjectDisposedException>(() => _ = owner.Memory,
-            "The owner must be disposed after the concurrent disposal storm.");
+            "The owner must be disposed after the concurrent disposals.");
     }
 
 
+    /// <summary>Bytes written through a pinned handle are visible through the owner's memory.</summary>
     [TestMethod]
     public unsafe void PinnedHandleAddressesTheAllocation()
     {
@@ -205,19 +230,23 @@ public sealed class SodiumBackingTests
 
         for(int i = 0; i < 64; i++)
         {
-            Assert.AreEqual((byte)i, memory.Span[i], $"Byte {i} written through the pinned handle should be visible via Memory.Span.");
+            Assert.AreEqual((byte)i, memory.Span[i], $"Byte '{i}' written through the pinned handle should be visible via Memory.Span.");
         }
     }
 
 
+    /// <summary>
+    /// A pool without native degradation that is wired to <see cref="SodiumBacking"/> serves a native
+    /// rent of exactly the requested size.
+    /// </summary>
     [TestMethod]
     public void StrictPoolServesNativeRentsThroughSodium()
     {
         LibsodiumTestEnvironment.RequireSodium();
 
-        //Strict: no allowNativeDegradation. A sodium-wired backing must serve Native directly rather
-        //than degrading, matching WiredNativeBackingServesNativeEvenWhenDegradationDisallowed in
-        //BaseMemoryPoolTests.
+        //The pool is strict: allowNativeDegradation is not set. A sodium-wired backing must serve
+        //Native directly rather than degrading, matching
+        //WiredNativeBackingServesNativeEvenWhenDegradationDisallowed in BaseMemoryPoolTests.
         using var pool = new BaseMemoryPool(nativeBacking: SodiumBacking.Allocate);
         using var owner = pool.Rent(32, AllocationKind.Native);
 
@@ -229,15 +258,19 @@ public sealed class SodiumBackingTests
     }
 
 
+    /// <summary>
+    /// The <c>Rent</c> activity of a native rent served by a wired backing carries the allocation kind
+    /// <c>Native</c>, no requested-kind tag and no degradation event.
+    /// </summary>
     [TestMethod]
-    [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "Analyzer false positive on testRoot.")]
+    [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "The analyzer reports a false positive on testRoot.")]
     public void NativeRentEmitsNoDegradationTelemetry()
     {
         LibsodiumTestEnvironment.RequireSodium();
 
-        //Mirrors DegradedNativeRentReportsEffectiveKindAndEmitsEvent in BaseMemoryPoolTests, but for
-        //the non-degraded path: a sodium-wired strict pool serves Native directly, so the Rent activity
-        //must report the effective kind as Native with no degradation markers at all.
+        //This is the non-degraded counterpart of DegradedNativeRentReportsEffectiveKindAndEmitsEvent in
+        //BaseMemoryPoolTests: a sodium-wired strict pool serves Native directly, so the Rent activity
+        //must report the effective kind as Native with no degradation markers.
         Activity.Current = null;
 
         using var testRoot = new Activity(nameof(NativeRentEmitsNoDegradationTelemetry));
@@ -281,6 +314,9 @@ public sealed class SodiumBackingTests
     }
 
 
+    /// <summary>
+    /// <c>Allocator</c> allocates the requested size and is the same delegate instance on every read.
+    /// </summary>
     [TestMethod]
     public void AllocatorDelegateAllocates()
     {
@@ -297,6 +333,7 @@ public sealed class SodiumBackingTests
     }
 
 
+    /// <summary>The finalizer of a leaked owner frees its allocation without aborting the process.</summary>
     [TestMethod]
     public void FinalizerBackstopDoesNotCrash()
     {
@@ -305,7 +342,7 @@ public sealed class SodiumBackingTests
         AllocateAndDrop();
 
         //The signal here is the absence of a crash/abort, not an assertion: a leaked owner is released
-        //by its finalizer, and libsodium ABORTS THE PROCESS on a corrupted allocation header, so
+        //by its finalizer, and libsodium aborts the process on a corrupted allocation header, so
         //surviving these collections proves the finalizer freed the guarded allocation exactly once.
         GC.Collect();
         GC.WaitForPendingFinalizers();
@@ -313,13 +350,17 @@ public sealed class SodiumBackingTests
     }
 
 
+    /// <summary>
+    /// Allocates an owner and returns without disposing it or keeping a reference to it, which leaves
+    /// the owner to its finalizer.
+    /// </summary>
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static void AllocateAndDrop()
     {
         var owner = SodiumBacking.Allocate(32);
         owner.Memory.Span.Fill(0xEE);
 
-        //Deliberately no Dispose() and no retained reference beyond this frame: NoInlining keeps the
+        //There is no Dispose() and no retained reference beyond this frame: NoInlining keeps the
         //JIT from extending the owner's liveness into the caller, so it becomes finalizable as soon as
         //this method returns.
     }

@@ -34,9 +34,9 @@ foreach($project in $projects)
 
     if($LASTEXITCODE -ne 0)
     {
-        Write-Error "Pack failed for $project."
+        Write-Error "Pack failed for '$project'."
         exit $LASTEXITCODE
     }
 }
 
-Write-Host "Generated packages in $outputDir with version $packageVersion."
+Write-Host "Generated packages in '$outputDir' with version '$packageVersion'."

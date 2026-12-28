@@ -10,12 +10,13 @@ namespace Lumoin.Base.Tests;
 public sealed class TagTests
 {
     /// <summary>
-    /// A struct value stands in for the crypto-context "dynamic enum" structs (MaterialSemantics etc.):
-    /// a boxed struct entry must take part in content equality by value, not by box identity.
+    /// A struct value of the tag tests. A boxed struct entry takes part in content equality by value, not
+    /// by box identity.
     /// </summary>
     private readonly record struct Kind(int Code);
 
 
+    /// <summary>A tag created from one value returns that value by its type and has one entry.</summary>
     [TestMethod]
     public void CreateAndGetRoundTrip()
     {
@@ -26,6 +27,9 @@ public sealed class TagTests
     }
 
 
+    /// <summary>
+    /// <c>With</c> adds a value of a new type and replaces the value of a type that is present.
+    /// </summary>
     [TestMethod]
     public void WithAddsAndReplaces()
     {
@@ -43,6 +47,10 @@ public sealed class TagTests
     }
 
 
+    /// <summary>
+    /// <c>Without</c> removes the entry of the type, returns the same instance when the type is absent, and
+    /// returns <see cref="Tag.Empty"/> when it removes the last entry.
+    /// </summary>
     [TestMethod]
     public void WithoutRemovesAndReturnsSameWhenAbsentAndEmptyWhenLast()
     {
@@ -60,6 +68,7 @@ public sealed class TagTests
     }
 
 
+    /// <summary><c>TryGet</c> and <c>Contains</c> report whether a value of the type is present.</summary>
     [TestMethod]
     public void TryGetAndContainsReportPresence()
     {
@@ -74,6 +83,9 @@ public sealed class TagTests
     }
 
 
+    /// <summary>
+    /// <c>Get</c> throws <see cref="KeyNotFoundException"/> when no value of the type is present.
+    /// </summary>
     [TestMethod]
     public void GetThrowsWhenAbsent()
     {
@@ -83,6 +95,7 @@ public sealed class TagTests
     }
 
 
+    /// <summary><see cref="Tag.Empty"/> has a count of zero and no entries.</summary>
     [TestMethod]
     public void EmptyHasNoEntries()
     {
@@ -91,11 +104,14 @@ public sealed class TagTests
     }
 
 
+    /// <summary>
+    /// Two separately built tags with the same content are equal and have the same hash code.
+    /// </summary>
     [TestMethod]
     public void EqualityIsByContentAcrossDistinctInstances()
     {
         //Two independently built tags with identical content must be equal: Tag compares its entries by
-        //content, whereas a record over a FrozenDictionary compares the dictionaries by reference.
+        //content.
         Tag a = Tag.Create(42).With("hello").With(new Kind(7));
         Tag b = Tag.Create(42).With("hello").With(new Kind(7));
 
@@ -107,6 +123,9 @@ public sealed class TagTests
     }
 
 
+    /// <summary>
+    /// Equality and the hash code do not depend on the order in which the entries are added.
+    /// </summary>
     [TestMethod]
     public void EqualityAndHashAreOrderIndependent()
     {
@@ -118,6 +137,7 @@ public sealed class TagTests
     }
 
 
+    /// <summary>Tags that differ in a value or in the set of entries are not equal.</summary>
     [TestMethod]
     public void DifferentContentIsNotEqual()
     {
@@ -131,12 +151,16 @@ public sealed class TagTests
     }
 
 
+    /// <summary>
+    /// A tag is not equal to null through <c>Equals</c> or through the equality operators with null on either
+    /// side.
+    /// </summary>
     [TestMethod]
     [DataRow(null)]
     public void NullComparisonsAreConsistent(Tag? nullTag)
     {
-        //The null comes in through a parameter (rather than a literal) so the compiler cannot prove the
-        //comparisons below are dead code — the whole point of the test is exercising them at runtime.
+        //The null comes in through a parameter, so the compiler cannot prove the comparisons below are
+        //dead code and they run.
         Tag tag = Tag.Create(42);
 
         Assert.IsFalse(tag.Equals(nullTag));
@@ -146,6 +170,9 @@ public sealed class TagTests
     }
 
 
+    /// <summary>
+    /// <c>Equals(object)</c> is true for a tag with the same content and false for an object of another type.
+    /// </summary>
     [TestMethod]
     public void ObjectEqualsMatchesTypedEqualityAndRejectsOtherTypes()
     {
@@ -157,6 +184,9 @@ public sealed class TagTests
     }
 
 
+    /// <summary>
+    /// <c>ToString</c> renders the empty tag as "Tag: (empty)" and a single-entry tag as "Tag: [Int32=42]".
+    /// </summary>
     [TestMethod]
     public void ToStringFormatsEmptyAndSingleEntryTags()
     {
@@ -165,6 +195,7 @@ public sealed class TagTests
     }
 
 
+    /// <summary><c>ToString</c> of a two-entry tag is bracketed and contains both entries.</summary>
     [TestMethod]
     public void ToStringFormatsTwoEntryTagWithBracketsAndBothEntries()
     {
@@ -179,6 +210,7 @@ public sealed class TagTests
     }
 
 
+    /// <summary><c>Entries</c> holds one pair per value, keyed by the type of the value.</summary>
     [TestMethod]
     public void EntriesProjectsTypeKeyedPairs()
     {
@@ -192,6 +224,7 @@ public sealed class TagTests
     }
 
 
+    /// <summary>A tag emptied by <c>Without</c> equals <see cref="Tag.Empty"/>.</summary>
     [TestMethod]
     public void EmptyTagsAreEqual()
     {

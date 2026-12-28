@@ -10,6 +10,10 @@ namespace Lumoin.Base.Tests;
 [TestClass]
 public sealed class SlabBufferWriterTests
 {
+    /// <summary>
+    /// Writes the bytes to the writer one at a time, each through its own <c>GetSpan</c> and <c>Advance</c>
+    /// call.
+    /// </summary>
     private static void WriteBytes(SlabBufferWriter writer, ReadOnlySpan<byte> data)
     {
         foreach(byte b in data)
@@ -21,10 +25,13 @@ public sealed class SlabBufferWriterTests
     }
 
 
+    /// <summary>
+    /// <c>Detach</c> returns exactly the written bytes when the payload spans several slabs.
+    /// </summary>
     [TestMethod]
     public void DetachReturnsExactlyTheWrittenBytesAcrossSlabBoundaries()
     {
-        // A tiny slab size forces the 10-byte payload to span several slabs.
+        //A tiny slab size forces the 10-byte payload to span several slabs.
         using SlabBufferWriter writer = new(BaseMemoryPool.Shared, slabSize: 4);
         byte[] payload = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
 
@@ -36,6 +43,7 @@ public sealed class SlabBufferWriterTests
     }
 
 
+    /// <summary><c>Detach</c> on a writer with nothing written returns an empty owner.</summary>
     [TestMethod]
     public void DetachWithNothingWrittenReturnsAnEmptyOwner()
     {
@@ -46,6 +54,9 @@ public sealed class SlabBufferWriterTests
     }
 
 
+    /// <summary>
+    /// <c>Reset</c> sets the byte count to zero, and <c>Detach</c> returns only the bytes written after it.
+    /// </summary>
     [TestMethod]
     public void ResetAllowsReuse()
     {
@@ -61,6 +72,7 @@ public sealed class SlabBufferWriterTests
     }
 
 
+    /// <summary><c>GetSpan</c> on a disposed writer throws <see cref="ObjectDisposedException"/>.</summary>
     [TestMethod]
     public void UseAfterDisposeThrows()
     {
@@ -71,6 +83,9 @@ public sealed class SlabBufferWriterTests
     }
 
 
+    /// <summary>
+    /// The constructor throws <see cref="ArgumentOutOfRangeException"/> for a slab size of zero.
+    /// </summary>
     [TestMethod]
     public void ConstructorRejectsNonPositiveSlabSize()
     {
@@ -78,6 +93,7 @@ public sealed class SlabBufferWriterTests
     }
 
 
+    /// <summary><c>Advance(0)</c> before any write leaves the byte count at zero.</summary>
     [TestMethod]
     public void AdvanceZeroBeforeAnyWriteIsANoOp()
     {
@@ -89,6 +105,10 @@ public sealed class SlabBufferWriterTests
     }
 
 
+    /// <summary>
+    /// <c>Advance</c> by one byte before any <c>GetSpan</c> call throws
+    /// <see cref="InvalidOperationException"/>.
+    /// </summary>
     [TestMethod]
     public void AdvanceBeforeAnyWriteThrows()
     {
@@ -98,6 +118,9 @@ public sealed class SlabBufferWriterTests
     }
 
 
+    /// <summary>
+    /// <c>Advance</c> past the tail of the active slab throws <see cref="InvalidOperationException"/>.
+    /// </summary>
     [TestMethod]
     public void AdvancePastActiveSlabTailThrows()
     {
@@ -112,6 +135,7 @@ public sealed class SlabBufferWriterTests
     }
 
 
+    /// <summary>Bytes written through <c>GetMemory</c> come back from <c>Detach</c>.</summary>
     [TestMethod]
     public void WriteThroughGetMemoryRoundTripsIntoDetach()
     {
@@ -127,6 +151,7 @@ public sealed class SlabBufferWriterTests
     }
 
 
+    /// <summary><c>Detach</c> on a disposed writer throws <see cref="ObjectDisposedException"/>.</summary>
     [TestMethod]
     public void DetachAfterDisposeThrows()
     {
@@ -137,6 +162,7 @@ public sealed class SlabBufferWriterTests
     }
 
 
+    /// <summary>A second dispose of the writer does not throw.</summary>
     [TestMethod]
     public void DisposeTwiceIsSafe()
     {
@@ -148,6 +174,7 @@ public sealed class SlabBufferWriterTests
     }
 
 
+    /// <summary>Dispose returns every slab the writer rented to the pool.</summary>
     [TestMethod]
     public void DisposeReleasesEveryCommittedSlab()
     {
@@ -159,22 +186,29 @@ public sealed class SlabBufferWriterTests
             Assert.IsGreaterThanOrEqualTo(2, pool.RentCount, "A tiny slab size must force at least two committed slabs.");
         }
 
-        Assert.AreEqual(pool.RentCount, pool.DisposeCount, "Dispose must return every rented slab, not just the active one.");
+        Assert.AreEqual(pool.RentCount, pool.DisposeCount, "Dispose must return every rented slab, not only the active one.");
     }
 
 
     /// <summary>
-    /// A <see cref="MemoryPool{T}"/> stand-in that counts rents and returns, so a test can prove every
-    /// rented slab — not just the active one — was actually released.
+    /// A <see cref="MemoryPool{T}"/> stand-in that counts rents and returns, so a test can prove that every
+    /// rented slab, not only the active one, is released.
     /// </summary>
     private sealed class CountingMemoryPool: MemoryPool<byte>
     {
+        /// <summary>The number of buffers rented from this pool.</summary>
         public int RentCount { get; private set; }
 
+        /// <summary>The number of rented buffers that are disposed.</summary>
         public int DisposeCount { get; private set; }
 
+        /// <summary>The largest buffer size the pool serves, which is <c>int.MaxValue</c>.</summary>
         public override int MaxBufferSize => int.MaxValue;
 
+        /// <summary>
+        /// Counts the rent and returns an owner over a new array of the requested size, or of 4096 bytes when
+        /// no size is given.
+        /// </summary>
         public override IMemoryOwner<byte> Rent(int minBufferSize = -1)
         {
             RentCount++;
@@ -183,15 +217,21 @@ public sealed class SlabBufferWriterTests
             return new CountingOwner(new byte[size], this);
         }
 
+        /// <summary>Does nothing; the pool holds no resources.</summary>
         protected override void Dispose(bool disposing)
         {
         }
 
 
+        /// <summary>
+        /// An owner over a managed array that counts its disposal on the pool that rented it.
+        /// </summary>
         private sealed class CountingOwner(byte[] buffer, CountingMemoryPool pool): IMemoryOwner<byte>
         {
+            /// <summary>The whole rented array.</summary>
             public Memory<byte> Memory => buffer;
 
+            /// <summary>Adds one to the dispose count of the pool.</summary>
             public void Dispose() => pool.DisposeCount++;
         }
     }

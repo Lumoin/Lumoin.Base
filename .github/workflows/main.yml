@@ -30,8 +30,7 @@ env:
   GITHUB_FEED: https://nuget.pkg.github.com/lumoin/
 
   # The shippable library NuGet packages, packed and uploaded in the canonical pack
-  # step below. Each carries a NuGet <Description> and packs by default. As the project
-  # grows, add further project names here.
+  # step below. Each carries a NuGet <Description> and packs by default.
   # Lumoin.Base.Libsodium is deliberately absent: it is packed by its own macOS job
   # (pack-libsodium) because its opt-in Apple mobile TFMs need the ios/maccatalyst workloads,
   # which exist only on Windows and macOS hosts.
@@ -45,10 +44,10 @@ env:
   LIBSODIUM_TESTS: Lumoin.Base.Libsodium.Tests
   MEMORY_PROTECTION_TESTS: Lumoin.Base.MemoryProtection.Tests
 
-  # The pinned upstream libsodium source the natives jobs build from: bump tag, version,
-  # and hash together, deliberately. The binaries ship inside Lumoin.Base.Libsodium
-  # (runtimes/<rid>/native shared libraries plus the ios/maccatalyst static xcframework)
-  # so the package works as-is from NuGet.
+  # The natives jobs build from this pinned upstream libsodium source. The tag, the
+  # version and the hash belong to one upstream release. The binaries ship inside
+  # Lumoin.Base.Libsodium (runtimes/<rid>/native shared libraries plus the
+  # ios/maccatalyst static xcframework) so the package works as-is from NuGet.
   LIBSODIUM_TAG: 1.0.22-RELEASE
   LIBSODIUM_VERSION: 1.0.22
   LIBSODIUM_TARBALL_SHA256: adbdd8f16149e81ac6078a03aca6fc03b592b89ef7b5ed83841c086191be3349
@@ -56,8 +55,7 @@ env:
   # Endpoints harden-runner is permitted to reach: NuGet feed access, dotnet tool
   # downloads, .NET SDK and workload installation, Sigstore attestation, certificate
   # revocation, and the standard api.github.com surface. The browser-wasm archive is
-  # built with the workload's own Emscripten, so it fetches nothing of its own. Add to
-  # this list when adding actions or external dependencies.
+  # built with the workload's own Emscripten, so it fetches nothing of its own.
   COMMON_ALLOWED_ENDPOINTS: >
     aka.ms:443
     api.github.com:443
@@ -86,8 +84,7 @@ jobs:
     name: Build Lumoin.Base packages
     permissions:
       # Most legs need only contents:read. The ubuntu-latest leg additionally writes
-      # checks/pull-request comments (test summary) and produces signed artifact
-      # attestations via Sigstore (id-token, attestations). GitHub does not support
+      # checks/pull-request comments (test summary). GitHub does not support
       # per-matrix-leg permissions, so all legs carry the elevated set — the
       # `if: matrix.os == 'ubuntu-latest'` step guards keep the elevated capabilities
       # from being exercised on the other runners.
@@ -132,15 +129,11 @@ jobs:
       run: dotnet restore --locked-mode
 
     # Local tools (the .config/dotnet-tools.json manifest) restore into the global NuGet
-    # package cache, which setup-dotnet already caches via packages.lock.json — there is
-    # no ~/.dotnet/tools directory to cache separately (that location is for `-g` tools,
-    # and caching its non-existent path fails the post-job tar on Windows).
+    # package cache, which setup-dotnet caches via packages.lock.json.
     - name: Restore local .NET tools
       run: dotnet tool restore
 
-    # Compute the package version once per leg. The rules follow the sibling
-    # repositories' shared convention so consumers comparing them see one
-    # version-numbering style:
+    # Compute the package version once per leg:
     #   release         -> "<tag>+<sha7>"        (e.g. 1.2.0+ab12cd3)
     #   develop branch  -> "<tag>-develop.<run>+<sha7>"
     #   anything else   -> "<tag>-build.<run>+<sha7>"
@@ -248,17 +241,17 @@ jobs:
 
     # The SDK and the wasm-tools workload are installed into a runner-writable directory: the
     # runner's default /usr/share/dotnet needs sudo for workload installs, and harden-runner runs
-    # with sudo disabled. Set via GITHUB_ENV in a step because the runner context does not exist
-    # in workflow-level env — a workflow that references it there fails to parse and never runs
-    # at all (schedule and dispatch alike).
+    # with sudo disabled. The directory is set through GITHUB_ENV in a step because the runner
+    # context does not exist in workflow-level env.
     - name: Point the .NET install at a runner-writable directory
       if: ${{ matrix.kind == 'wasm' }}
       run: |
         echo "DOTNET_INSTALL_DIR=$RUNNER_TEMP/dotnet" >> "$GITHUB_ENV"
         echo "DOTNET_ROOT=$RUNNER_TEMP/dotnet" >> "$GITHUB_ENV"
 
-    # Only the host legs run the test-suite gate; the Android cross-build legs never execute
-    # .NET and skip the SDK setup entirely.
+    # The host legs run the test-suite gate and the browser-wasm leg builds and runs the smoke
+    # app, so both set up the SDK; the Android cross-build legs never execute .NET and skip the
+    # SDK setup entirely.
     - name: Set up .NET SDK
       if: ${{ matrix.kind == 'host' || matrix.kind == 'wasm' }}
       uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
@@ -291,7 +284,7 @@ jobs:
         $tarball = Join-Path $env:RUNNER_TEMP 'libsodium.tar.gz'
         Invoke-WebRequest -Uri "https://github.com/jedisct1/libsodium/releases/download/$env:LIBSODIUM_TAG/libsodium-$env:LIBSODIUM_VERSION.tar.gz" -OutFile $tarball
         $hash = (Get-FileHash $tarball -Algorithm SHA256).Hash.ToLowerInvariant()
-        if ($hash -ne $env:LIBSODIUM_TARBALL_SHA256.ToLowerInvariant()) { throw "SHA-256 mismatch: $hash" }
+        if ($hash -ne $env:LIBSODIUM_TARBALL_SHA256.ToLowerInvariant()) { throw "SHA-256 mismatch: '$hash'." }
         $src = Join-Path $env:RUNNER_TEMP 'libsodium-src'
         New-Item -ItemType Directory -Force $src | Out-Null
         tar -xzf $tarball -C $src --strip-components=1
@@ -330,15 +323,14 @@ jobs:
         cp "./${{ matrix.android-prefix }}/lib/libsodium.so" "$RUNNER_TEMP/staging/${{ matrix.rid }}/native/libsodium.so"
       timeout-minutes: 15
 
-    # The archive is built with the wasm-tools workload's OWN Emscripten: the Sdk pack's emcc,
+    # The archive is built with the wasm-tools workload's own Emscripten: the Sdk pack's emcc,
     # pointed at the pack's LLVM, Binaryen and Node through the same DOTNET_EMSCRIPTEN_* variables
     # the wasm SDK exports when it links a consumer's app, so the archive and the linker are the
     # same toolchain by construction and no upstream emsdk is downloaded. The version stamp is
     # read from the pack's emscripten-version.txt, the file the workload's Sdk.props reads into
     # $(EmscriptenVersion), which the package's buildTransitive targets compare the stamp against
-    # (LUMOIN0001). It is NOT read from the pack directory name: the .NET 11 packs are named 6.0.2
-    # but carry and report Emscripten 6.0.3, and a stamp taken from the name fired the warning
-    # for every consumer.
+    # (LUMOIN0001). The pack directory name is not the version: the .NET 11 packs are named 6.0.2
+    # but carry and report Emscripten 6.0.3.
     - name: Build libsodium (browser-wasm)
       if: ${{ matrix.kind == 'wasm' }}
       run: |
@@ -348,7 +340,7 @@ jobs:
         cache="$(ls -d "$DOTNET_ROOT"/packs/Microsoft.NET.Runtime.Emscripten.*.Cache.linux-x64/*/tools/emscripten/cache | head -n 1)"
         version="$(tr -d '"[:space:]' < "$sdk_tools/emscripten/emscripten-version.txt")"
         test -n "$version"
-        echo "Workload Emscripten version: $version"
+        echo "Workload Emscripten version: '$version'."
         export DOTNET_EMSCRIPTEN_LLVM_ROOT="$sdk_tools/bin"
         export DOTNET_EMSCRIPTEN_BINARYEN_ROOT="$sdk_tools"
         export DOTNET_EMSCRIPTEN_NODE_JS="$node_bin/node"
@@ -361,7 +353,7 @@ jobs:
         banner="$(emcc --version | head -n 1)"
         echo "$banner"
         reported="$(grep -oE '[0-9]+\.[0-9]+\.[0-9]+' <<< "$banner" | head -n 1 || true)"
-        [ "$reported" = "$version" ] || { echo "emcc reports '$reported' but emscripten-version.txt says $version."; exit 1; }
+        [ "$reported" = "$version" ] || { echo "emcc reports '$reported' but emscripten-version.txt says '$version'."; exit 1; }
         cd "$RUNNER_TEMP/libsodium-src"
         emconfigure ./configure --disable-shared --without-pthreads --disable-ssp --disable-asm --disable-pie --prefix="$RUNNER_TEMP/libsodium-wasm"
         emmake make -j"$(nproc)" install
@@ -379,7 +371,7 @@ jobs:
         if (-not $msbuild) { throw 'MSBuild not found.' }
         $src = Join-Path $env:RUNNER_TEMP 'libsodium-src'
         & $msbuild (Join-Path $src 'builds\msvc\vs2022\libsodium.sln') /m /p:Configuration=DynRelease /p:Platform=${{ matrix.msvc-platform }} /v:minimal
-        if ($LASTEXITCODE -ne 0) { throw "MSBuild failed with $LASTEXITCODE" }
+        if ($LASTEXITCODE -ne 0) { throw "MSBuild failed with exit code '$LASTEXITCODE'." }
         $dll = Get-ChildItem (Join-Path $src 'bin') -Recurse -Filter libsodium.dll | Where-Object { $_.DirectoryName -match 'dynamic' } | Select-Object -First 1
         if (-not $dll) { throw 'libsodium.dll not produced.' }
         $stage = Join-Path $env:RUNNER_TEMP "staging\${{ matrix.rid }}\native"
@@ -408,7 +400,7 @@ jobs:
         $env:LUMOIN_SODIUM_LIBRARY = Join-Path $env:RUNNER_TEMP "staging\${{ matrix.rid }}\native\libsodium.dll"
         $out = & ".\test\Lumoin.Base.Libsodium.Tests\bin\$env:BUILD_CONFIGURATION\net11.0\Lumoin.Base.Libsodium.Tests.exe" | Out-String
         Write-Host $out
-        if ($LASTEXITCODE -ne 0) { throw "Test run failed with $LASTEXITCODE" }
+        if ($LASTEXITCODE -ne 0) { throw "Test run failed with exit code '$LASTEXITCODE'." }
         if ($out -notmatch 'failed: 0') { throw 'Test failures against the built binary.' }
         if ($out -notmatch 'skipped: 0') { throw 'Suite skipped tests: the built binary did not load.' }
       timeout-minutes: 10
@@ -417,7 +409,7 @@ jobs:
     # unproven: publish the smoke app against the freshly built static archive and run it under
     # the wasm-tools workload's Node. The stamp is gated too: it must equal what the workload
     # reports to a consuming app as EmscriptenVersion, the value the package's buildTransitive
-    # targets compare it with, or every consumer gets LUMOIN0001 (0.0.13 shipped exactly that).
+    # targets compare it with, or every consumer gets LUMOIN0001.
     - name: Prove the archive with the wasm smoke
       if: ${{ matrix.kind == 'wasm' }}
       working-directory: test/Lumoin.Base.Libsodium.WasmSmoke
@@ -426,11 +418,11 @@ jobs:
         dotnet publish -c Release "-p:LibsodiumStaticLibrary=$RUNNER_TEMP/staging/browser-wasm/native/libsodium.a"
         consumer="$(dotnet msbuild -getProperty:EmscriptenVersion)"
         stamp="$(cat "$RUNNER_TEMP/staging/browser-wasm/native/libsodium.a.emscripten-version")"
-        [ "$consumer" = "$stamp" ] || { echo "The archive is stamped Emscripten '$stamp' but the workload reports EmscriptenVersion '$consumer'; consumers would get LUMOIN0001."; exit 1; }
+        [ "$consumer" = "$stamp" ] || { echo "The archive is stamped Emscripten '$stamp' but the workload reports EmscriptenVersion '$consumer'. Consumers would get LUMOIN0001."; exit 1; }
         node="$(ls -d "$DOTNET_ROOT"/packs/Microsoft.NET.Runtime.Emscripten.*.Node.linux-x64/*/tools/bin/node | head -n 1)"
         "$node" --version
-        # .NET 11's wasm runtime uses the exnref exception-handling proposal; the workload's
-        # Node needs the flag until exnref is on by default in its V8.
+        # .NET 11's wasm runtime uses the exnref exception-handling proposal, which the
+        # workload's Node enables only with the flag.
         "$node" --experimental-wasm-exnref bin/Release/net11.0/publish/wwwroot/main.mjs
 
     # An Android binary cannot execute on the build runner, so this leg's gate is provenance:
@@ -446,12 +438,12 @@ jobs:
         case "${{ matrix.rid }}" in
           android-arm64) expected='AArch64' ;;
           android-x64) expected='X86-64' ;;
-          *) echo "No expected machine for ${{ matrix.rid }}"; exit 1 ;;
+          *) echo "No expected machine for '${{ matrix.rid }}'."; exit 1 ;;
         esac
-        readelf -h "$lib" | grep -qi "$expected" || { echo "Wrong machine architecture:"; readelf -h "$lib"; exit 1; }
+        readelf -h "$lib" | grep -qi "$expected" || { echo "Wrong machine architecture."; readelf -h "$lib"; exit 1; }
         nm -D "$lib" | grep ' T sodium_init' >/dev/null || { echo "sodium_init is not exported."; exit 1; }
         readelf -lW "$lib" | awk '$1 == "LOAD" { print $NF }' | while read -r align; do
-          [ $((align)) -ge 16384 ] || { echo "LOAD alignment $align is under 16 KiB."; exit 1; }
+          [ $((align)) -ge 16384 ] || { echo "LOAD alignment '$align' is under 16 KiB."; exit 1; }
         done
         sha256sum "$lib"
 
@@ -469,7 +461,7 @@ jobs:
   # which turns upstream's 28 sequential configure+make passes into 5. These platforms do not
   # consume runtimes/<rid>/native shared libraries — the consuming app links the static archive
   # through the NativeReference added by the package's buildTransitive targets — so this
-  # artifact deliberately does NOT match the native-* pattern the pack job merges under
+  # artifact deliberately does not match the native-* pattern the pack job merges under
   # runtimes/. Like the Android legs, the slices cannot execute on the build runner and ship on
   # provenance (pinned source plus architecture and symbol verification), not the test-suite
   # gate.
@@ -562,16 +554,16 @@ jobs:
         xcf="$RUNNER_TEMP/xcframework-staging/libsodium.xcframework"
         plutil -lint "$xcf/Info.plist"
         slice_count=$(find "$xcf" -name libsodium.a | wc -l | tr -d ' ')
-        [ "$slice_count" -eq 3 ] || { echo "Expected 3 slices, found $slice_count."; exit 1; }
+        [ "$slice_count" -eq 3 ] || { echo "Expected 3 slices, found '$slice_count'."; exit 1; }
         lipo -archs "$RUNNER_TEMP/bundles/ios/libsodium.a" | grep -w arm64 >/dev/null
         for b in ios-simulator catalyst; do
           archs=$(lipo -archs "$RUNNER_TEMP/bundles/$b/libsodium.a")
-          echo "$archs" | grep -w arm64 >/dev/null || { echo "$b is missing arm64."; exit 1; }
-          echo "$archs" | grep -w x86_64 >/dev/null || { echo "$b is missing x86_64."; exit 1; }
+          echo "$archs" | grep -w arm64 >/dev/null || { echo "'$b' is missing arm64."; exit 1; }
+          echo "$archs" | grep -w x86_64 >/dev/null || { echo "'$b' is missing x86_64."; exit 1; }
         done
         find "$xcf" -name libsodium.a | while read -r a; do
           for arch in $(lipo -archs "$a"); do
-            nm -g -arch "$arch" "$a" | grep ' T _sodium_init' >/dev/null || { echo "sodium_init missing in $a ($arch)."; exit 1; }
+            nm -g -arch "$arch" "$a" | grep ' T _sodium_init' >/dev/null || { echo "sodium_init missing in '$a' ('$arch')."; exit 1; }
           done
         done
         find "$xcf" -type f -exec shasum -a 256 {} \;
@@ -582,6 +574,137 @@ jobs:
         name: xcframework-ios-maccatalyst
         path: ${{ runner.temp }}/xcframework-staging/
         if-no-files-found: error
+
+  # The libraries declare IsAotCompatible and build with the trim and AOT analyzers on. These two
+  # jobs prove the declaration by running: the smoke program is published ahead-of-time compiled
+  # and executed, in the browser runtime and as native code. Both publishes root the library
+  # assemblies whole, so every member is analysed and compiled, not only what the program
+  # reaches, and any trim or AOT finding fails the publish. The program's exit code is its number
+  # of failed checks.
+  #
+  # This job is the browser half: the same app the browser-wasm natives leg runs interpreted,
+  # published with RunAOTCompilation against the archive that leg built and proved. It is a job
+  # of its own so that an AOT failure never hides the interpreted result.
+  wasm-aot-smoke:
+    name: Smoke under browser AOT
+    permissions:
+      contents: read
+    needs: [ natives ]
+    runs-on: ubuntu-latest
+    steps:
+    - name: Harden Runner
+      uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab
+      with:
+        disable-sudo: true
+        egress-policy: block
+        allowed-endpoints: ${{ env.COMMON_ALLOWED_ENDPOINTS }}
+
+    - name: Checkout code
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+
+    # Same reason as the browser-wasm natives leg: a workload install needs a writable .NET root.
+    - name: Point the .NET install at a runner-writable directory
+      run: |
+        echo "DOTNET_INSTALL_DIR=$RUNNER_TEMP/dotnet" >> "$GITHUB_ENV"
+        echo "DOTNET_ROOT=$RUNNER_TEMP/dotnet" >> "$GITHUB_ENV"
+
+    - name: Set up .NET SDK
+      uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+      with:
+        cache: true
+        cache-dependency-path: '**/packages.lock.json'
+        global-json-file: global.json
+
+    - name: Install the wasm-tools workload
+      run: dotnet workload install wasm-tools
+
+    - name: Download the browser-wasm archive
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+      with:
+        name: native-browser-wasm
+        path: ./native-staging
+
+    # An AOT property that is silently ignored gives a green interpreted run under an AOT name,
+    # so the publish must say that it compiled assemblies ahead of time.
+    - name: Publish the smoke app ahead-of-time compiled
+      working-directory: test/Lumoin.Base.Libsodium.WasmSmoke
+      run: |
+        set -euo pipefail
+        dotnet publish -c Release -p:RunAOTCompilation=true "-p:LibsodiumStaticLibrary=$GITHUB_WORKSPACE/native-staging/browser-wasm/native/libsodium.a" | tee "$RUNNER_TEMP/publish.log"
+        grep -q "AOT'ing [1-9][0-9]* assemblies" "$RUNNER_TEMP/publish.log" || { echo "The publish did not compile any assembly ahead of time."; exit 1; }
+      timeout-minutes: 30
+
+    - name: Run the smoke under the workload's Node
+      working-directory: test/Lumoin.Base.Libsodium.WasmSmoke
+      run: |
+        set -euo pipefail
+        node="$(ls -d "$DOTNET_ROOT"/packs/Microsoft.NET.Runtime.Emscripten.*.Node.linux-x64/*/tools/bin/node | head -n 1)"
+        "$node" --version
+        # .NET 11's wasm runtime uses the exnref exception-handling proposal, which the
+        # workload's Node enables only with the flag.
+        "$node" --experimental-wasm-exnref bin/aot/Release/net11.0/publish/wwwroot/main.mjs | tee "$RUNNER_TEMP/run.log"
+        grep -qF "SMOKE-SUCCESS [browser-wasm, ahead-of-time compiled]" "$RUNNER_TEMP/run.log" || { echo "The run did not end with the result line of the ahead-of-time compiled app."; exit 1; }
+      timeout-minutes: 10
+
+  # This job is the native half: the same program as a native AOT console app, with the
+  # libsodium shared library the natives leg of that runtime built and proved published beside
+  # it, as a package consumer's publish places it. There is one leg per operating-system family,
+  # because the locked-memory tier (Lumoin.Base.MemoryProtection) calls a different system
+  # library on each. The publish names no runtime and so targets the runner's own, which is the
+  # leg's rid, and leaves the committed lock files of the referenced projects unchanged.
+  native-aot-smoke:
+    name: Smoke under native AOT (${{ matrix.rid }})
+    permissions:
+      contents: read
+    needs: [ natives ]
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, rid: linux-x64, library: libsodium.so }
+          - { os: windows-latest, rid: win-x64, library: libsodium.dll }
+          - { os: macos-latest, rid: osx-arm64, library: libsodium.dylib }
+    steps:
+    - name: Harden Runner
+      if: ${{ runner.os == 'Linux' }}
+      uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab
+      with:
+        disable-sudo: true
+        egress-policy: block
+        allowed-endpoints: ${{ env.COMMON_ALLOWED_ENDPOINTS }}
+
+    - name: Checkout code
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+
+    - name: Set up .NET SDK
+      uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+      with:
+        cache: true
+        cache-dependency-path: '**/packages.lock.json'
+        global-json-file: global.json
+
+    - name: Download the libsodium shared library
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+      with:
+        name: native-${{ matrix.rid }}
+        path: ./native-staging
+
+    - name: Publish the smoke app as native code
+      shell: bash
+      run: |
+        set -euo pipefail
+        dotnet publish test/Lumoin.Base.AotSmoke/Lumoin.Base.AotSmoke.csproj -c Release "-p:LibsodiumNativeLibrary=$GITHUB_WORKSPACE/native-staging/${{ matrix.rid }}/native/${{ matrix.library }}"
+      timeout-minutes: 30
+
+    # The program itself fails a check when it runs with a JIT, so a green run is a native one.
+    - name: Run the smoke
+      shell: bash
+      run: |
+        set -euo pipefail
+        "./test/Lumoin.Base.AotSmoke/bin/Release/net11.0/${{ matrix.rid }}/publish/Lumoin.Base.AotSmoke" | tee "$RUNNER_TEMP/run.log"
+        grep -qF "SMOKE-SUCCESS [native AOT]" "$RUNNER_TEMP/run.log" || { echo "The run did not end with the result line of the native app."; exit 1; }
+      timeout-minutes: 10
 
   # Packing is canonical: one package per release per runner. This job packs the projects with
   # no native payload (LIBRARY_PROJECTS); Lumoin.Base.Libsodium is packed by pack-libsodium
@@ -649,7 +772,7 @@ jobs:
       run: |
         for project in $LIBRARY_PROJECTS; do
           path="src/$project/$project.csproj"
-          echo "Packing $path"
+          echo "Packing '$path'."
           dotnet pack --verbosity normal \
             --configuration "$BUILD_CONFIGURATION" \
             --no-build \
@@ -659,9 +782,8 @@ jobs:
         done
 
     # Sigstore artifact attestation needs the public-good Fulcio/Rekor transparency
-    # log, unavailable while the repository is private — the step errors with the
-    # current plan. Gated on repository visibility so it is skipped while private and
-    # turns on automatically once the repository is made public; no edit needed then.
+    # log, which a private repository cannot use, so the step runs only when the
+    # repository is public.
     - name: Generate artifact attestation
       if: ${{ github.actor != 'dependabot[bot]' && github.event.repository.private == false }}
       uses: lumoin/trusted-devsecops/.github/actions/sign-artifact@bd2b7f91e73d758f3126562d6a569fc0f31814ee
@@ -678,7 +800,7 @@ jobs:
   # Packs Lumoin.Base.Libsodium on macOS: its opt-in Apple mobile TFMs (-p:LumoinAppleTfms=true,
   # compiled with the __Internal module name the statically linked xcframework requires) need
   # the ios/maccatalyst workloads, which exist only on Windows and macOS hosts — the ubuntu pack
-  # job cannot even restore that TFM set. Restores against the committed packages.apple.lock.json.
+  # job cannot restore that TFM set. Restores against the committed packages.apple.lock.json.
   # step-security/harden-runner supports only Linux, so this job runs without it, matching the
   # repository's macOS natives legs.
   pack-libsodium:
@@ -759,11 +881,11 @@ jobs:
       run: |
         set -euo pipefail
         for f in win-x64/native/libsodium.dll win-arm64/native/libsodium.dll linux-x64/native/libsodium.so linux-arm64/native/libsodium.so osx-x64/native/libsodium.dylib osx-arm64/native/libsodium.dylib android-arm64/native/libsodium.so android-x64/native/libsodium.so browser-wasm/native/libsodium.a browser-wasm/native/libsodium.a.emscripten-version; do
-          test -f "./native-staging/$f" || { echo "Missing $f"; exit 1; }
+          test -f "./native-staging/$f" || { echo "Missing '$f'."; exit 1; }
         done
         test -f ./apple-staging/libsodium.xcframework/Info.plist || { echo "Missing the xcframework manifest."; exit 1; }
         slice_count=$(find ./apple-staging/libsodium.xcframework -name libsodium.a | wc -l | tr -d ' ')
-        [ "$slice_count" -eq 3 ] || { echo "Expected 3 xcframework slices, found $slice_count."; exit 1; }
+        [ "$slice_count" -eq 3 ] || { echo "Expected 3 xcframework slices, found '$slice_count'."; exit 1; }
         find ./native-staging ./apple-staging -type f -exec shasum -a 256 {} \;
 
     - name: Pack Lumoin.Base.Libsodium
@@ -778,8 +900,8 @@ jobs:
           --property:AppleXcframeworkDirectory="$PWD/apple-staging/libsodium.xcframework" \
           src/Lumoin.Base.Libsodium/Lumoin.Base.Libsodium.csproj
 
-    # Same gating as the pack job above: Sigstore needs the public transparency log, available
-    # once the repository is public.
+    # The gating is the same as in the pack job above: Sigstore needs the public transparency
+    # log, which a private repository cannot use.
     - name: Generate artifact attestation
       if: ${{ github.actor != 'dependabot[bot]' && github.event.repository.private == false }}
       uses: lumoin/trusted-devsecops/.github/actions/sign-artifact@bd2b7f91e73d758f3126562d6a569fc0f31814ee

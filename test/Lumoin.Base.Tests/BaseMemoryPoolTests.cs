@@ -15,6 +15,7 @@ namespace Lumoin.Base.Tests;
 [TestClass]
 public sealed class BaseMemoryPoolTests
 {
+    /// <summary>The context of the running test.</summary>
     public TestContext TestContext { get; set; } = null!;
 
 
@@ -24,10 +25,13 @@ public sealed class BaseMemoryPoolTests
     /// </summary>
     private sealed class ArrayBackedNativeOwner(int size): IMemoryOwner<byte>
     {
+        /// <summary>The managed array that stands in for native memory.</summary>
         private readonly byte[] buffer = new byte[size];
 
+        /// <summary>The whole backing array.</summary>
         public Memory<byte> Memory => buffer;
 
+        /// <summary>Clears the backing array.</summary>
         public void Dispose() => Array.Clear(buffer);
     }
 
@@ -38,10 +42,13 @@ public sealed class BaseMemoryPoolTests
     /// </summary>
     private sealed class ThrowingOnDisposeOwner(int size): IMemoryOwner<byte>
     {
+        /// <summary>The managed array that stands in for native memory.</summary>
         private readonly byte[] buffer = new byte[size];
 
+        /// <summary>The whole backing array.</summary>
         public Memory<byte> Memory => buffer;
 
+        /// <summary>Throws <see cref="InvalidOperationException"/> on every call.</summary>
         public void Dispose() => throw new InvalidOperationException("Simulated backing dispose failure.");
     }
 
@@ -59,7 +66,7 @@ public sealed class BaseMemoryPoolTests
 
 
     /// <summary>
-    /// Builds a pool whose Native tier is actually wired, so the AllocationKind.Native data rows exercise
+    /// Builds a pool whose Native tier is wired, so the AllocationKind.Native data rows exercise
     /// the injected backing path rather than degrading to Pinned.
     /// </summary>
     private static BaseMemoryPool NewWiredPool()
@@ -68,6 +75,7 @@ public sealed class BaseMemoryPoolTests
     }
 
 
+    /// <summary>A rent of each allocation kind returns a buffer of exactly the requested size.</summary>
     [TestMethod]
     [DataRow(AllocationKind.Managed)]
     [DataRow(AllocationKind.Pinned)]
@@ -81,11 +89,14 @@ public sealed class BaseMemoryPoolTests
         foreach(int size in testSizes)
         {
             using var buffer = pool.Rent(size, kind);
-            Assert.HasCount(size, buffer.Memory, $"Buffer size should be exactly {size} bytes for {kind}.");
+            Assert.HasCount(size, buffer.Memory, $"Buffer size should be exactly '{size}' bytes for '{kind}'.");
         }
     }
 
 
+    /// <summary>
+    /// A rent without an allocation kind returns a writable buffer of exactly the requested size.
+    /// </summary>
     [TestMethod]
     public void DefaultRentIsManagedAndExactSize()
     {
@@ -100,6 +111,7 @@ public sealed class BaseMemoryPoolTests
     }
 
 
+    /// <summary>Ten simultaneous rents of one size each return a buffer of exactly that size.</summary>
     [TestMethod]
     public void RentReusesSlabsForSameSize()
     {
@@ -131,6 +143,9 @@ public sealed class BaseMemoryPoolTests
     }
 
 
+    /// <summary>
+    /// Ten simultaneous rents of one size and kind each return a buffer of exactly that size.
+    /// </summary>
     [TestMethod]
     [DataRow(AllocationKind.Managed)]
     [DataRow(AllocationKind.Pinned)]
@@ -165,6 +180,7 @@ public sealed class BaseMemoryPoolTests
     }
 
 
+    /// <summary>A second dispose of a rented buffer does not throw.</summary>
     [TestMethod]
     public void DoubleDisposeIsIdempotent()
     {
@@ -179,6 +195,7 @@ public sealed class BaseMemoryPoolTests
     }
 
 
+    /// <summary>A rent that follows a return of the same size and kind reads as zeros.</summary>
     [TestMethod]
     [DataRow(AllocationKind.Managed)]
     [DataRow(AllocationKind.Pinned)]
@@ -199,10 +216,14 @@ public sealed class BaseMemoryPoolTests
 
         //Rent again (same size + kind reuses the slab segment for the pooled kinds) and verify zeroed.
         using var second = pool.Rent(32, kind);
-        Assert.AreEqual(-1, second.Memory.Span.IndexOfAnyExcept((byte)0), $"Returned memory must be zeroed for security ({kind}).");
+        Assert.AreEqual(-1, second.Memory.Span.IndexOfAnyExcept((byte)0), $"Returned memory must be zeroed for security ('{kind}').");
     }
 
 
+    /// <summary>
+    /// A rent of one byte succeeds, and a rent of zero or of a negative size throws
+    /// <see cref="ArgumentOutOfRangeException"/>.
+    /// </summary>
     [TestMethod]
     public void RentHandlesEdgeCases()
     {
@@ -218,6 +239,10 @@ public sealed class BaseMemoryPoolTests
     }
 
 
+    /// <summary>
+    /// A rent of zero or of a negative size throws <see cref="ArgumentOutOfRangeException"/> for each
+    /// allocation kind.
+    /// </summary>
     [TestMethod]
     [DataRow(AllocationKind.Managed)]
     [DataRow(AllocationKind.Pinned)]
@@ -231,6 +256,10 @@ public sealed class BaseMemoryPoolTests
     }
 
 
+    /// <summary>
+    /// A rent whose buffer size times the slab capacity exceeds the maximum array length throws
+    /// <see cref="ArgumentOutOfRangeException"/>.
+    /// </summary>
     [TestMethod]
     public void RentRejectsASlabWhoseBackingWouldOverflowAnArray()
     {
@@ -247,6 +276,7 @@ public sealed class BaseMemoryPoolTests
     }
 
 
+    /// <summary>A rent from a disposed pool throws <see cref="ObjectDisposedException"/>.</summary>
     [TestMethod]
     public void RentThrowsWhenPoolDisposed()
     {
@@ -257,6 +287,9 @@ public sealed class BaseMemoryPoolTests
     }
 
 
+    /// <summary>
+    /// A rent of each allocation kind from a disposed pool throws <see cref="ObjectDisposedException"/>.
+    /// </summary>
     [TestMethod]
     [DataRow(AllocationKind.Managed)]
     [DataRow(AllocationKind.Pinned)]
@@ -270,6 +303,7 @@ public sealed class BaseMemoryPoolTests
     }
 
 
+    /// <summary>Disposing a rental after its pool is disposed does not throw.</summary>
     [TestMethod]
     public void DisposingRentalAfterPoolDisposedDoesNotThrow()
     {
@@ -287,6 +321,7 @@ public sealed class BaseMemoryPoolTests
     }
 
 
+    /// <summary>Disposing a native rental after its pool is disposed does not throw.</summary>
     [TestMethod]
     public void DisposingNativeRentalAfterPoolDisposedDoesNotThrow()
     {
@@ -297,11 +332,15 @@ public sealed class BaseMemoryPoolTests
         pool.Dispose();
 
         //The native owner releases its own memory; the pool-side return accounting is skipped
-        //gracefully when the pool's meter is gone.
+        //when the pool's meter is gone.
         owner.Dispose();
     }
 
 
+    /// <summary>
+    /// Disposing a rental after its pool is disposed records an error status with a description on the Rent
+    /// lifecycle activity, and a second dispose does not throw.
+    /// </summary>
     [TestMethod]
     public void DisposingRentalAfterPoolDisposedRecordsErrorStatusOnActivity()
     {
@@ -336,7 +375,7 @@ public sealed class BaseMemoryPoolTests
 
         pool.Dispose();
 
-        //Must not throw: the ObjectDisposedException from the disposed Slab is caught internally.
+        //This must not throw: the ObjectDisposedException from the disposed Slab is caught internally.
         owner.Dispose();
 
         testRoot.Stop();
@@ -354,6 +393,10 @@ public sealed class BaseMemoryPoolTests
     }
 
 
+    /// <summary>
+    /// Disposing a per-rent native rental after its pool is disposed records the Ok status with no
+    /// description on the Rent lifecycle activity.
+    /// </summary>
     [TestMethod]
     public void DisposingNativeRentalAfterPoolDisposedRecordsOkStatusOnActivity()
     {
@@ -404,11 +447,15 @@ public sealed class BaseMemoryPoolTests
     }
 
 
+    /// <summary>
+    /// An exception from the backing owner's Dispose propagates to the caller, the rental is marked disposed,
+    /// and the active-rentals metric reads zero.
+    /// </summary>
     [TestMethod]
     public void ThrowingNativeBackingDisposePropagatesButStillMarksOwnerDisposed()
     {
-        //A backing owner whose own Dispose throws: NativeMemoryOwner.Dispose's outer catch(Exception) records
-        //an error status and rethrows, but the finally still marks the owner disposed — so a caller that
+        //When a backing owner's own Dispose throws, NativeMemoryOwner.Dispose's outer catch(Exception) records
+        //an error status and rethrows, but the finally still marks the owner disposed, so a caller that
         //observes and swallows the exception is left with a safely-disposed owner, not a half-open one.
         //Per-rent isolated native rentals never increment the active-rentals metric in the first place (only
         //the pooled/protected-slab tiers do), so it must read zero both before and after this failure.
@@ -444,6 +491,7 @@ public sealed class BaseMemoryPoolTests
     }
 
 
+    /// <summary><c>TrimExcess</c> on a disposed pool throws <see cref="ObjectDisposedException"/>.</summary>
     [TestMethod]
     public void TrimExcessThrowsWhenPoolDisposed()
     {
@@ -454,6 +502,10 @@ public sealed class BaseMemoryPoolTests
     }
 
 
+    /// <summary>
+    /// <see cref="BaseMemoryPool.Shared"/> returns the same instance on every read, and that instance serves
+    /// rents.
+    /// </summary>
     [TestMethod]
     public void SharedReturnsSingletonInstance()
     {
@@ -467,6 +519,7 @@ public sealed class BaseMemoryPoolTests
     }
 
 
+    /// <summary>The default capacity strategy gives smaller buffer sizes more segments per slab.</summary>
     [TestMethod]
     public void DefaultCapacityStrategyReturnsMoreSegmentsForSmallerSizes()
     {
@@ -481,6 +534,10 @@ public sealed class BaseMemoryPoolTests
     }
 
 
+    /// <summary>
+    /// The default capacity strategy yields 32, 16, 8 and 4 segments per slab, and the tiers end at the
+    /// segment sizes 64, 256 and 4096.
+    /// </summary>
     [TestMethod]
     [DataRow(64, 32)]
     [DataRow(65, 16)]
@@ -491,10 +548,11 @@ public sealed class BaseMemoryPoolTests
     public void DefaultCapacityStrategyTierBoundaries(int segmentSize, int expectedCapacity)
     {
         Assert.AreEqual(expectedCapacity, BaseMemoryPool.DefaultCapacityStrategy(segmentSize),
-            $"Segment size {segmentSize} should fall in the tier that yields {expectedCapacity} segments per slab.");
+            $"Segment size '{segmentSize}' should fall in the tier that yields '{expectedCapacity}' segments per slab.");
     }
 
 
+    /// <summary>The pool calls a custom capacity strategy for each slab it creates.</summary>
     [TestMethod]
     public void CustomCapacityStrategyIsUsed()
     {
@@ -518,10 +576,11 @@ public sealed class BaseMemoryPoolTests
 
         //The strategy should have been invoked at least twice (first slab holds 2, second slab for the third rent).
         Assert.IsGreaterThanOrEqualTo(2, strategyCallCount,
-            $"Custom strategy should have been called at least twice, was called {strategyCallCount} times.");
+            $"Custom strategy should have been called at least twice, was called '{strategyCallCount}' times.");
     }
 
 
+    /// <summary><c>TrimExcess</c> reclaims slabs whose segments are all returned.</summary>
     [TestMethod]
     public void TrimExcessReclaimsUnusedSlabs()
     {
@@ -545,6 +604,7 @@ public sealed class BaseMemoryPoolTests
     }
 
 
+    /// <summary><c>TrimExcess</c> reclaims nothing from a slab that has an active rental.</summary>
     [TestMethod]
     public void TrimExcessDoesNotReclaimSlabsWithActiveRentals()
     {
@@ -561,6 +621,7 @@ public sealed class BaseMemoryPoolTests
     }
 
 
+    /// <summary>A rent after <c>TrimExcess</c> returns a buffer of the requested size.</summary>
     [TestMethod]
     public void RentWorksAfterTrimExcess()
     {
@@ -582,6 +643,10 @@ public sealed class BaseMemoryPoolTests
     }
 
 
+    /// <summary>
+    /// A native rent from a degrading pool with no backing wired returns a writable buffer of the requested
+    /// size.
+    /// </summary>
     [TestMethod]
     public void NativeRequestDegradesToPinnedWhenNoBackingWired()
     {
@@ -595,6 +660,7 @@ public sealed class BaseMemoryPoolTests
     }
 
 
+    /// <summary>An injected native backing serves a native rent at exactly the requested size.</summary>
     [TestMethod]
     public void InjectedNativeBackingServesNativeRequests()
     {
@@ -608,6 +674,9 @@ public sealed class BaseMemoryPoolTests
     }
 
 
+    /// <summary>
+    /// Each per-rent native rental calls the backing once and gets memory that no other rental aliases.
+    /// </summary>
     [TestMethod]
     public void NativeRentalsAreNotSlabPooled()
     {
@@ -630,17 +699,22 @@ public sealed class BaseMemoryPoolTests
     }
 
 
+    /// <summary>
+    /// A native rent throws <see cref="InvalidOperationException"/> when no backing is wired and degradation
+    /// is disallowed.
+    /// </summary>
     [TestMethod]
     public void NativeRequestThrowsWhenDegradationDisallowedAndNoBackingWired()
     {
-        //No backing wired and degradation disallowed: the Native request must fail loud rather than
-        //silently hand back weaker (Pinned) memory.
+        //With no backing wired and degradation disallowed, the Native request must throw rather than
+        //hand back weaker (Pinned) memory.
         using var pool = new BaseMemoryPool(allowNativeDegradation: false);
 
         Assert.ThrowsExactly<InvalidOperationException>(() => pool.Rent(32, AllocationKind.Native));
     }
 
 
+    /// <summary>A wired native backing serves a native rent when degradation is disallowed.</summary>
     [TestMethod]
     public void WiredNativeBackingServesNativeEvenWhenDegradationDisallowed()
     {
@@ -655,12 +729,16 @@ public sealed class BaseMemoryPoolTests
     }
 
 
+    /// <summary>
+    /// A degraded native rent tags the Rent activity with the effective kind Pinned and the requested kind
+    /// Native, and emits an <c>AllocationKindDegraded</c> event that carries both.
+    /// </summary>
     [TestMethod]
     public void DegradedNativeRentReportsEffectiveKindAndEmitsEvent()
     {
-        //A default (degrading) pool with no backing wired must record the EFFECTIVE kind (Pinned) on the
-        //Rent activity, flag the requested kind (Native), and emit the degradation event — so an operator
-        //sees the truth, not the false "Native" assurance.
+        //A default (degrading) pool with no backing wired must record the effective kind (Pinned) on the
+        //Rent activity, flag the requested kind (Native), and emit the degradation event, so an operator
+        //sees the kind that was served.
         Activity.Current = null;
 
         using var testRoot = new Activity(nameof(DegradedNativeRentReportsEffectiveKindAndEmitsEvent));
@@ -708,10 +786,11 @@ public sealed class BaseMemoryPoolTests
         Assert.Contains(new KeyValuePair<string, object?>("requested", "Native"), degradationEvent.Tags,
             "The degradation event must tag the originally requested kind.");
         Assert.Contains(new KeyValuePair<string, object?>("effective", "Pinned"), degradationEvent.Tags,
-            "The degradation event must tag the effective kind actually served.");
+            "The degradation event must tag the effective kind served.");
     }
 
 
+    /// <summary>A pool with tracing disabled starts no activity for a rent.</summary>
     [TestMethod]
     public void TracingCanBeDisabled()
     {
@@ -753,6 +832,10 @@ public sealed class BaseMemoryPoolTests
     }
 
 
+    /// <summary>
+    /// Two live rentals of different sizes report two slabs and the total memory the default capacity
+    /// strategy allocates for them.
+    /// </summary>
     [TestMethod]
     public async Task MetricsAreReportedCorrectly()
     {
@@ -807,6 +890,10 @@ public sealed class BaseMemoryPoolTests
     }
 
 
+    /// <summary>
+    /// Returning every rental brings the active-rentals metric to zero and records one return operation per
+    /// rental, and <c>TrimExcess</c> then brings the slab and allocated-memory metrics to zero.
+    /// </summary>
     [TestMethod]
     public async Task MetricsReturnToBaselineAfterReturnAndTrimExcess()
     {
@@ -878,6 +965,9 @@ public sealed class BaseMemoryPoolTests
     }
 
 
+    /// <summary>
+    /// Each rental produces one Rent activity that carries its buffer size, and no Dispose activity.
+    /// </summary>
     [TestMethod]
     public void TracingRecordsSingleLifecycleActivityPerRental()
     {
@@ -910,7 +1000,7 @@ public sealed class BaseMemoryPoolTests
 
         testRoot.Stop();
 
-        //Single-activity model: one "Rent" activity per rental lifecycle, no separate "Dispose" activity.
+        //Each rental lifecycle is one "Rent" activity.
         var rentActivities = activities.Where(a => a.OperationName == "Rent").ToList();
         Assert.HasCount(2, rentActivities, "Should have exactly two lifecycle activities.");
 
@@ -926,6 +1016,7 @@ public sealed class BaseMemoryPoolTests
     }
 
 
+    /// <summary>The Rent lifecycle activity is a child of the activity that is ambient at the rent.</summary>
     [TestMethod]
     public async Task TracingMaintainsParentChildRelationships()
     {
@@ -962,10 +1053,10 @@ public sealed class BaseMemoryPoolTests
             .Where(a => a.TraceId == expectedTraceId)
             .ToList();
 
-        TestContext.WriteLine($"Activities from this test run: {activities.Count}.");
+        TestContext.WriteLine($"Activities from this test run: '{activities.Count}'.");
         foreach(var act in activities)
         {
-            TestContext.WriteLine($"Activity: {act.OperationName}, SpanId: {act.SpanId}, ParentSpanId: {act.ParentSpanId}.");
+            TestContext.WriteLine($"Activity: '{act.OperationName}', SpanId: '{act.SpanId}', ParentSpanId: '{act.ParentSpanId}'.");
         }
 
         var rentAct = activities.FirstOrDefault(a => a.OperationName == "Rent");
@@ -976,6 +1067,10 @@ public sealed class BaseMemoryPoolTests
     }
 
 
+    /// <summary>
+    /// The Rent lifecycle activity is ambient while a rental is held, and disposing the rental restores the
+    /// caller's activity as the ambient one, across an await as well.
+    /// </summary>
     [TestMethod]
     public async Task DisposeRestoresAmbientActivityToParent()
     {
@@ -1028,6 +1123,10 @@ public sealed class BaseMemoryPoolTests
     }
 
 
+    /// <summary>
+    /// A rental disposed after an await that may switch threads becomes inaccessible, and the pool serves
+    /// further rents.
+    /// </summary>
     [TestMethod]
     public async Task RentOnOneThreadDisposeOnAnotherWithConfigureAwaitFalse()
     {
@@ -1054,6 +1153,10 @@ public sealed class BaseMemoryPoolTests
     }
 
 
+    /// <summary>
+    /// The Rent lifecycle activity of a rental held across an await with <c>ConfigureAwait(true)</c> shares
+    /// the caller's trace and is a child of the caller's activity.
+    /// </summary>
     [TestMethod]
     public async Task ConfigureAwaitTruePreservesActivityContext()
     {
@@ -1094,6 +1197,9 @@ public sealed class BaseMemoryPoolTests
     }
 
 
+    /// <summary>
+    /// Fifty concurrent rent and dispose cycles that yield between rent and dispose all complete.
+    /// </summary>
     [TestMethod]
     public async Task ConcurrentRentAndDisposeAcrossThreads()
     {
@@ -1119,6 +1225,10 @@ public sealed class BaseMemoryPoolTests
     }
 
 
+    /// <summary>
+    /// Under concurrent rent and return with heavy segment reuse, no two live rentals of an allocation kind
+    /// share backing memory.
+    /// </summary>
     [TestMethod]
     [DataRow(AllocationKind.Managed)]
     [DataRow(AllocationKind.Pinned)]
@@ -1126,11 +1236,11 @@ public sealed class BaseMemoryPoolTests
     public async Task ConcurrentRentReturnNeverAliasesBackingMemory(AllocationKind kind)
     {
         //A small per-slab capacity forces heavy segment reuse, so concurrent renters
-        //contend for the same backing slabs. The core safety invariant under test:
-        //the pool must never hand the same backing segment to two live renters. Each
-        //task fills its buffer with a value unique to that task+iteration and, after a
-        //yield that lets other renters interleave, verifies every byte still holds that
-        //value. A shared/overlapping segment would corrupt the pattern and be detected.
+        //contend for the same backing slabs. The pool must never hand the same backing
+        //segment to two live renters. Each task fills its buffer with a value unique to
+        //that task+iteration and, after a yield that lets other renters interleave,
+        //verifies every byte still holds that value. A shared/overlapping segment would
+        //corrupt the pattern and be detected.
         using var meter = new Meter("Test", "1.0.0");
         using var pool = new BaseMemoryPool(
             meter,
@@ -1155,7 +1265,7 @@ public sealed class BaseMemoryPoolTests
                 using var owner = pool.Rent(bufferSize, kind);
                 if(owner.Memory.Length != bufferSize)
                 {
-                    failures.Enqueue($"Rented length {owner.Memory.Length}, expected {bufferSize} (task {taskIndex}, iter {iteration}).");
+                    failures.Enqueue($"Rented length '{owner.Memory.Length}', expected '{bufferSize}' (task '{taskIndex}', iteration '{iteration}').");
                     return;
                 }
 
@@ -1167,7 +1277,7 @@ public sealed class BaseMemoryPoolTests
                 int mismatch = owner.Memory.Span.IndexOfAnyExcept(pattern);
                 if(mismatch >= 0)
                 {
-                    failures.Enqueue($"Aliasing detected at byte {mismatch}: was {owner.Memory.Span[mismatch]}, expected {pattern} (task {taskIndex}, iter {iteration}).");
+                    failures.Enqueue($"Aliasing detected at byte '{mismatch}': was '{owner.Memory.Span[mismatch]}', expected '{pattern}' (task '{taskIndex}', iteration '{iteration}').");
                     return;
                 }
             }
@@ -1175,9 +1285,9 @@ public sealed class BaseMemoryPoolTests
 
         await Task.WhenAll(tasks).ConfigureAwait(false);
 
-        Assert.IsEmpty(failures, $"No renter should ever observe aliased or mis-sized memory. First failures: {string.Join(" | ", failures.Take(5))}");
+        Assert.IsEmpty(failures, $"No renter should ever observe aliased or mis-sized memory. First failures: '{string.Join(" | ", failures.Take(5))}'.");
 
-        //After the storm settles every rental has been returned, so the pool must be
+        //After the concurrent run every rental has been returned, so the pool must be
         //fully reusable.
         using var afterStorm = pool.Rent(bufferSize, kind);
         Assert.HasCount(bufferSize, afterStorm.Memory, "Pool must remain usable after concurrent rent/return.");

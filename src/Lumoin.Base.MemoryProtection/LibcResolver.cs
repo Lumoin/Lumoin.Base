@@ -6,8 +6,8 @@ namespace Lumoin.Base.MemoryProtection;
 /// <summary>
 /// Resolves the <c>libc</c> module name across C libraries. The bare name resolves through the
 /// runtime's default probing on glibc distributions and Apple platforms, but musl-based Linux
-/// (Alpine and derivatives — first-class .NET container bases) ships no <c>libc.so</c> alias at
-/// all: musl's C library and dynamic linker are one file named <c>ld-musl-&lt;arch&gt;.so.1</c>.
+/// (Alpine and derivatives) ships no <c>libc.so</c> alias: musl's C library and dynamic linker
+/// are one file named <c>ld-musl-&lt;arch&gt;.so.1</c>.
 /// Without this resolver, the first P/Invoke on musl would escape as
 /// <see cref="DllNotFoundException"/> instead of anything this package documents.
 /// </summary>
@@ -16,7 +16,7 @@ internal static class LibcResolver
     /// <summary>
     /// Registers the resolver for this assembly. Called from <see cref="NativeMethods"/>'s static
     /// constructor, which the runtime guarantees to run before any of that class's P/Invokes can
-    /// bind — deterministic without a library module initializer (CA2255).
+    /// bind.
     /// </summary>
     internal static void Register()
     {
@@ -51,7 +51,7 @@ internal static class LibcResolver
             return handle;
         }
 
-        //musl names carry the architecture; cover the container-relevant ones.
+        //The musl names carry the architecture; the switch covers the container-relevant ones.
         string? muslArchitecture = RuntimeInformation.ProcessArchitecture switch
         {
             Architecture.X64 => "x86_64",
@@ -68,14 +68,13 @@ internal static class LibcResolver
             return handle;
         }
 
-        //Last resort, and the reason the name list above cannot silently rot: the C library is
-        //already loaded in every .NET process (the runtime links against it), so its exports
-        //resolve through the process's global symbol scope regardless of SONAME. If every
-        //explicit name goes stale (a hypothetical glibc 3, a FreeBSD SONAME bump), binding still
-        //succeeds here; the explicit names stay preferred only because a direct library handle
-        //bypasses symbol interposition. A genuinely absent symbol then surfaces as
-        //EntryPointNotFoundException, which Allocate translates into the documented
-        //PlatformNotSupportedException.
+        //The main-program handle is the last resort: the C library is already loaded in every
+        //.NET process (the runtime links against it), so its exports resolve through the
+        //process's global symbol scope regardless of SONAME. If every explicit name goes stale
+        //(a hypothetical glibc 3, a FreeBSD SONAME bump), binding still succeeds here; the
+        //explicit names are preferred because a direct library handle bypasses symbol
+        //interposition. An absent symbol then surfaces as EntryPointNotFoundException, which
+        //Allocate translates into the documented PlatformNotSupportedException.
         return NativeLibrary.GetMainProgramHandle();
     }
 }

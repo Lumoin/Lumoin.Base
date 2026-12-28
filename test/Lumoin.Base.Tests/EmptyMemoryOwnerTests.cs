@@ -9,6 +9,10 @@ namespace Lumoin.Base.Tests;
 [TestClass]
 public sealed class EmptyMemoryOwnerTests
 {
+    /// <summary>
+    /// <see cref="EmptyMemoryOwner.Instance"/> is one shared instance with zero-length memory that stays
+    /// usable after repeated disposal.
+    /// </summary>
     [TestMethod]
     public void InstanceIsAZeroLengthSingletonWithNoOpDispose()
     {
@@ -19,7 +23,7 @@ public sealed class EmptyMemoryOwnerTests
         Assert.AreSame(firstRead, secondRead);
         Assert.IsEmpty(EmptyMemoryOwner.Instance.Memory);
 
-        //No-op dispose: safe to call repeatedly, and the instance stays usable afterwards.
+        //Dispose is a no-op: it is safe to call repeatedly, and the instance stays usable afterwards.
         EmptyMemoryOwner.Instance.Dispose();
         EmptyMemoryOwner.Instance.Dispose();
         Assert.IsEmpty(EmptyMemoryOwner.Instance.Memory);

@@ -13,6 +13,7 @@ namespace Lumoin.Base.Tests;
 [TestClass]
 public sealed class Utf8StringInternerTests
 {
+    /// <summary>Interning the same bytes twice returns equal values and keeps one entry.</summary>
     [TestMethod]
     public void InternReturnsEqualValueForDuplicateBytes()
     {
@@ -26,6 +27,10 @@ public sealed class Utf8StringInternerTests
     }
 
 
+    /// <summary>
+    /// An interned value holds its own copy of the bytes, so clearing the caller's buffer leaves it
+    /// unchanged.
+    /// </summary>
     [TestMethod]
     public void InternCopiesIntoOwnedMemoryNotCallerSpan()
     {
@@ -40,6 +45,7 @@ public sealed class Utf8StringInternerTests
     }
 
 
+    /// <summary>Interning a string and interning its UTF-8 bytes yield one entry.</summary>
     [TestMethod]
     public void InternStringDeduplicatesWithByteVersion()
     {
@@ -53,6 +59,10 @@ public sealed class Utf8StringInternerTests
     }
 
 
+    /// <summary>
+    /// A string longer than the stack buffer limit round-trips and equals the value interned from its UTF-8
+    /// bytes.
+    /// </summary>
     [TestMethod]
     public void InternLongStringFallsBackToPooledEncodeBuffer()
     {
@@ -66,6 +76,9 @@ public sealed class Utf8StringInternerTests
     }
 
 
+    /// <summary>
+    /// The empty string interns to an empty value equal to the one interned from an empty span.
+    /// </summary>
     [TestMethod]
     public void InternEmptyValueRoundTrips()
     {
@@ -78,6 +91,7 @@ public sealed class Utf8StringInternerTests
     }
 
 
+    /// <summary><c>Intern</c> throws <see cref="ArgumentNullException"/> for a null string.</summary>
     [TestMethod]
     public void InternStringRejectsNull()
     {
@@ -87,6 +101,10 @@ public sealed class Utf8StringInternerTests
     }
 
 
+    /// <summary>
+    /// The constructor throws <see cref="ArgumentOutOfRangeException"/> for a zero or negative
+    /// <c>maxEntries</c>.
+    /// </summary>
     [TestMethod]
     public void ConstructorRejectsNonPositiveMaxEntries()
     {
@@ -95,6 +113,9 @@ public sealed class Utf8StringInternerTests
     }
 
 
+    /// <summary>
+    /// Malformed UTF-8 is rejected by default and interned as opaque bytes when validation is off.
+    /// </summary>
     [TestMethod]
     public void ValidationIsOnByDefaultAndCanBeOptedOut()
     {
@@ -107,6 +128,9 @@ public sealed class Utf8StringInternerTests
     }
 
 
+    /// <summary>
+    /// <c>TryGet</c> returns the interned value for present bytes and false for absent ones.
+    /// </summary>
     [TestMethod]
     public void TryGetFindsInternedAndMissesAbsent()
     {
@@ -120,6 +144,9 @@ public sealed class Utf8StringInternerTests
     }
 
 
+    /// <summary>
+    /// <c>Clear</c> removes every entry: the count is zero and a cleared value is not found.
+    /// </summary>
     [TestMethod]
     public void ClearEmptiesTheInterner()
     {
@@ -134,13 +161,16 @@ public sealed class Utf8StringInternerTests
     }
 
 
+    /// <summary>
+    /// Eviction keeps the count of a stream of unique values within twice <c>MaxEntries</c>.
+    /// </summary>
     [TestMethod]
     public void EvictionBoundsTheLiveSetToAboutTwiceMaxEntries()
     {
         const int maxEntries = 8;
         Utf8StringInterner interner = new(maxEntries: maxEntries);
 
-        //A long stream of unique values: without eviction Count would reach the stream length.
+        //Without eviction, Count reaches the length of this stream of unique values.
         for(int i = 0; i < maxEntries * 20; i++)
         {
             interner.Intern(Encoding.UTF8.GetBytes($"unique-value-{i}"));
@@ -151,6 +181,7 @@ public sealed class Utf8StringInternerTests
     }
 
 
+    /// <summary>A value held by the caller stays readable after the interner evicts it.</summary>
     [TestMethod]
     public void EvictedValueStillHeldStaysReadable()
     {
@@ -166,11 +197,15 @@ public sealed class Utf8StringInternerTests
         }
 
         Assert.IsFalse(interner.TryGet("survivor"u8, out _), "The original value should have been evicted.");
-        //The GC-safety invariant: a handed-out value roots its own bytes, so eviction never invalidates it.
+
+        //A handed-out value roots its own bytes, so eviction never invalidates it.
         Assert.AreEqual("survivor", held.ToString());
     }
 
 
+    /// <summary>
+    /// A hit in the cold generation promotes the value to hot, so it survives the next rotation.
+    /// </summary>
     [TestMethod]
     public void ColdHitIsPromotedAndSurvivesNextRotation()
     {
@@ -198,6 +233,10 @@ public sealed class Utf8StringInternerTests
     }
 
 
+    /// <summary>
+    /// With a custom comparer, an interned value carries the comparer's normalized hash and repeated
+    /// interning returns an equal value.
+    /// </summary>
     [TestMethod]
     public void CustomComparerGivesDeterministicHashAndStillInterns()
     {
@@ -211,6 +250,7 @@ public sealed class Utf8StringInternerTests
     }
 
 
+    /// <summary>Concurrent interning of the same bytes produces one entry.</summary>
     [TestMethod]
     public void ConcurrentInterningOfOneValueProducesASingleEntry()
     {
@@ -224,6 +264,10 @@ public sealed class Utf8StringInternerTests
     }
 
 
+    /// <summary>
+    /// Under concurrent interning of unique values every result round-trips its bytes and the count stays
+    /// within four times <c>MaxEntries</c>.
+    /// </summary>
     [TestMethod]
     public void ConcurrentInterningStaysConsistentAndBounded()
     {
@@ -242,6 +286,10 @@ public sealed class Utf8StringInternerTests
     }
 
 
+    /// <summary>
+    /// A value longer than <c>maxValueLength</c> is returned without being cached, and a value within the
+    /// limit is cached.
+    /// </summary>
     [TestMethod]
     public void OversizedValuesAreReturnedButNotCached()
     {
@@ -250,7 +298,7 @@ public sealed class Utf8StringInternerTests
 
         Utf8String oversized = interner.Intern(big);
 
-        //Returned correctly, but never retained: the guard keeps one huge value from bloating the resident set.
+        //The value is returned but never retained: the guard keeps one huge value from bloating the resident set.
         Assert.AreEqual(64, oversized.Length);
         Assert.IsFalse(interner.TryGet(big, out _));
         Assert.AreEqual(0, interner.Count);
@@ -263,6 +311,9 @@ public sealed class Utf8StringInternerTests
     }
 
 
+    /// <summary>
+    /// A value of exactly <c>maxValueLength</c> bytes is cached and a value one byte longer is not.
+    /// </summary>
     [TestMethod]
     public void ValueAtExactlyMaxValueLengthIsCachedButOneByteOverIsNot()
     {
@@ -282,6 +333,10 @@ public sealed class Utf8StringInternerTests
     }
 
 
+    /// <summary>
+    /// <c>Intern</c> and <c>TryIntern</c> of a string match interning its UTF-8 bytes on both sides of the
+    /// stackalloc size limit.
+    /// </summary>
     [TestMethod]
     public void InternAndTryInternRoundTripAcrossTheStackallocBoundary()
     {
@@ -309,6 +364,10 @@ public sealed class Utf8StringInternerTests
     }
 
 
+    /// <summary>
+    /// The constructor throws <see cref="ArgumentOutOfRangeException"/> for a zero or negative
+    /// <c>maxValueLength</c>.
+    /// </summary>
     [TestMethod]
     public void ConstructorRejectsNonPositiveMaxValueLength()
     {
@@ -317,6 +376,7 @@ public sealed class Utf8StringInternerTests
     }
 
 
+    /// <summary>The interner records intern operations, hits and rotations on the supplied meter.</summary>
     [TestMethod]
     public void MeterRecordsInternOperationsHitsAndRotations()
     {
@@ -366,11 +426,15 @@ public sealed class Utf8StringInternerTests
     }
 
 
+    /// <summary>
+    /// The hot generation rotates once when the number of distinct values reaches <c>MaxEntries</c> and not
+    /// before.
+    /// </summary>
     [TestMethod]
     public void RotationTriggersExactlyAtTheHotGenerationBoundary()
     {
-        //Rotate() fires when Interlocked.Increment(ref HotCount) >= MaxEntries. HotCount only advances on a
-        //genuine add to the hot table, so with maxEntries 4 the first three DISTINCT values must record zero
+        //Rotate() fires when Interlocked.Increment(ref HotCount) >= MaxEntries. HotCount only advances on an
+        //add to the hot table, so with maxEntries 4 the first three distinct values must record zero
         //rotations and the fourth must tip HotCount to 4 and rotate exactly once.
         const int maxEntries = 4;
 
@@ -407,6 +471,7 @@ public sealed class Utf8StringInternerTests
     }
 
 
+    /// <summary><see cref="Utf8StringInterner.Instance"/> returns the interner assigned to it.</summary>
     [TestMethod]
     [DoNotParallelize]
     public void AmbientInstanceIsSettable()
@@ -426,6 +491,9 @@ public sealed class Utf8StringInternerTests
     }
 
 
+    /// <summary>
+    /// <see cref="Utf8StringInterner.Shared"/> is not null and returns the same instance on every access.
+    /// </summary>
     [TestMethod]
     public void SharedIsNeverNullAndIsTheSameInstanceEveryAccess()
     {
@@ -437,6 +505,9 @@ public sealed class Utf8StringInternerTests
     }
 
 
+    /// <summary>
+    /// Interning equal text twice through <see cref="Utf8StringInterner.Shared"/> returns one backing array.
+    /// </summary>
     [TestMethod]
     public void SharedInternsEqualTextToOneValue()
     {
@@ -453,6 +524,10 @@ public sealed class Utf8StringInternerTests
     }
 
 
+    /// <summary>
+    /// <see cref="Utf8StringInterner.Shared"/> is a separate instance from the ambient
+    /// <see cref="Utf8StringInterner.Instance"/> and keeps its own table.
+    /// </summary>
     [TestMethod]
     [DoNotParallelize]
     public void SharedIsIndependentOfTheAmbientInstance()
@@ -483,6 +558,10 @@ public sealed class Utf8StringInternerTests
     }
 
 
+    /// <summary>
+    /// <c>TryIntern</c> returns false with the empty value for a string that contains an unpaired surrogate,
+    /// and interns nothing.
+    /// </summary>
     [TestMethod]
     public void TryInternRejectsUnpairedSurrogateWithoutInterningIt()
     {
@@ -494,7 +573,7 @@ public sealed class Utf8StringInternerTests
         Assert.IsFalse(interner.TryIntern("a\ud800b", out Utf8String embedded));
         Assert.AreEqual(Utf8String.Empty, embedded);
 
-        //A string long enough to take the pooled-buffer branch rather than the stackalloc one.
+        //The string is long enough to take the pooled-buffer branch rather than the stackalloc one.
         string longIllFormed = new string('a', 200) + "\ud800";
         Assert.IsFalse(interner.TryIntern(longIllFormed, out Utf8String pooled));
         Assert.AreEqual(Utf8String.Empty, pooled);
@@ -506,6 +585,10 @@ public sealed class Utf8StringInternerTests
     }
 
 
+    /// <summary>
+    /// <c>TryIntern</c> accepts well-formed text, surrogate pairs and long strings included, and shares one
+    /// table with <c>Intern</c>.
+    /// </summary>
     [TestMethod]
     public void TryInternSucceedsForWellFormedTextAndSharesInternStringsTable()
     {
@@ -525,18 +608,20 @@ public sealed class Utf8StringInternerTests
         Assert.AreEqual(pair.Memory, interner.Intern("emoji \ud83d\ude00").Memory,
             "The surrogate-pair value must come back as the one interned backing array.");
 
-        //A string long enough to take the pooled-buffer branch rather than the stackalloc one.
+        //The string is long enough to take the pooled-buffer branch rather than the stackalloc one.
         string longValue = new('b', 400);
         Assert.IsTrue(interner.TryIntern(longValue, out Utf8String pooled));
         Assert.AreEqual(longValue, pooled.ToString());
         Assert.AreEqual(pooled.Memory, interner.Intern(longValue).Memory,
             "The pooled-branch value must come back as the one interned backing array.");
 
-        //One entry per distinct value: the surrogate-pair and pooled branches are interned, not merely returned.
+        //Each distinct value is one entry: the surrogate-pair and pooled branches are interned, not merely
+        //returned.
         Assert.AreEqual(3, interner.Count);
     }
 
 
+    /// <summary><c>TryIntern</c> throws <see cref="ArgumentNullException"/> for a null string.</summary>
     [TestMethod]
     public void TryInternRejectsNull()
     {
@@ -546,6 +631,10 @@ public sealed class Utf8StringInternerTests
     }
 
 
+    /// <summary>
+    /// <c>Intern</c> encodes an unpaired surrogate as U+FFFD, so the result equals the value interned from
+    /// the replacement-character string.
+    /// </summary>
     [TestMethod]
     public void InternStringReplacesIllFormedUtf16WithReplacementCharacter()
     {
@@ -554,20 +643,25 @@ public sealed class Utf8StringInternerTests
         Utf8String illFormed = interner.Intern("a\ud800b");
         Utf8String replacement = interner.Intern("a\ufffdb");
 
-        //The lossy contract: Encoding.UTF8's replacement fallback collapses distinct .NET strings onto one value.
+        //Under the lossy contract Encoding.UTF8's replacement fallback collapses distinct .NET strings onto
+        //one value.
         Assert.AreEqual(replacement, illFormed);
         Assert.AreEqual("a\ufffdb", illFormed.ToString());
         Assert.AreEqual(1, interner.Count);
     }
 
 
+    /// <summary>
+    /// Values interned concurrently with <c>Clear</c> round-trip their bytes, and a final <c>Clear</c> leaves
+    /// the interner empty.
+    /// </summary>
     [TestMethod]
     public void ConcurrentClearAndInternStayConsistent()
     {
         Utf8StringInterner interner = new(maxEntries: 16);
 
-        //Interleave a storm of Clears with interning across threads: every returned value must still round-trip,
-        //and a Clear must never be silently undone by a concurrent rotation.
+        //Interleave Clears with interning across threads: every returned value must still round-trip,
+        //and a Clear must never be undone by a concurrent rotation.
         Parallel.For(0, 20_000, i =>
         {
             if(i % 250 == 0)

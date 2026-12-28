@@ -11,9 +11,14 @@ namespace Lumoin.Base.Libsodium.Tests;
 [TestClass]
 public sealed class LibsodiumCryptoCsCheckTests
 {
+    /// <summary>The context of the running test.</summary>
     public TestContext TestContext { get; set; } = null!;
 
 
+    /// <summary>
+    /// An Ed25519 signature under any seed over any message verifies, and fails to verify with any
+    /// single bit of it flipped.
+    /// </summary>
     [TestMethod]
     public void PropertySignVerifyRoundTripsAndRejectsBitFlips()
     {
@@ -46,11 +51,15 @@ public sealed class LibsodiumCryptoCsCheckTests
 
             signature[signatureBitToFlip / 8] ^= (byte)(1 << (signatureBitToFlip % 8));
             Assert.AreNotEqual(0, LibsodiumCrypto.VerifyDetached(signature, message, publicKey),
-                $"A signature with bit {signatureBitToFlip} flipped must not verify.");
+                $"A signature with bit '{signatureBitToFlip}' flipped must not verify.");
         });
     }
 
 
+    /// <summary>
+    /// An XChaCha20-Poly1305 sealed output for any key, nonce, message and associated data decrypts to
+    /// the message, and fails to decrypt with any single bit of it flipped.
+    /// </summary>
     [TestMethod]
     public void PropertyAeadRoundTripsAndRejectsCiphertextBitFlips()
     {
@@ -78,7 +87,7 @@ public sealed class LibsodiumCryptoCsCheckTests
             int bitToFlip = bitSeed % (ciphertext.Length * 8);
             ciphertext[bitToFlip / 8] ^= (byte)(1 << (bitToFlip % 8));
             Assert.AreNotEqual(0, LibsodiumCrypto.AeadXChaCha20Poly1305Decrypt(decrypted, ciphertext, associatedData, nonce, key),
-                $"Sealed output with bit {bitToFlip} flipped must not decrypt.");
+                $"Sealed output with bit '{bitToFlip}' flipped must not decrypt.");
         });
     }
 }

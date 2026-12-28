@@ -55,8 +55,8 @@ public delegate int SlabCapacityStrategy(int segmentSize);
 /// key/hash sizes) and fewer for larger buffers.
 /// </para>
 /// <para>
-/// The base <see cref="Rent(int)"/> returns <see cref="AllocationKind.Managed"/> memory, identical to a
-/// plain managed pool, so the high-volume hot path is unaffected. Only a caller that knows it is holding
+/// The base <see cref="Rent(int)"/> returns <see cref="AllocationKind.Managed"/> memory, as a plain
+/// managed pool does. Only a caller that knows it is holding
 /// a long-lived secret asks for <see cref="AllocationKind.Pinned"/> or <see cref="AllocationKind.Native"/>.
 /// The managed and pinned tiers are pure managed and live here; the native tier is supplied by an
 /// injected <see cref="NativeBackingAllocator"/> from a non-browser assembly. When none is wired, an
@@ -69,8 +69,8 @@ public delegate int SlabCapacityStrategy(int segmentSize);
 /// slab-pooled) or protected slabs (backing regions allocated on demand per buffer size, each
 /// subdivided into exact-size segments bracketed by per-segment software canaries — locked-memory
 /// density for many transient secrets; a stomped canary is detected on return, recorded on the
-/// telemetry, and surfaced as a <see cref="CanaryViolationException"/>). The ratified family
-/// pattern runs two pool instances side by side, one per mode.
+/// telemetry, and surfaced as a <see cref="CanaryViolationException"/>). A consumer that needs
+/// both modes runs two pool instances side by side, one per mode.
 /// </para>
 /// </remarks>
 [DebuggerDisplay("BaseMemoryPool: Slabs={totalSlabs}, Active={activeRentals}, Allocated={totalMemoryAllocated} bytes")]
@@ -150,10 +150,10 @@ public sealed class BaseMemoryPool: MemoryPool<byte>
     /// <summary>
     /// Controls what happens when an <see cref="AllocationKind.Native"/> request arrives and no
     /// <see cref="NativeBackingAllocator"/> is wired. When <see langword="false"/> (the default) the request
-    /// throws, so a pool that must hold secrets in native locked memory fails loud on misconfiguration rather
-    /// than silently handing back weaker memory. When <see langword="true"/> the request degrades instead to
+    /// throws, so a pool that must hold secrets in native locked memory never hands back weaker memory on
+    /// misconfiguration. When <see langword="true"/> the request degrades instead to
     /// <see cref="AllocationKind.Pinned"/> — the explicit portable-floor opt-in, the strongest tier a
-    /// browser-clean leaf offers without a P/Invoke dependency.
+    /// browser-compatible assembly offers without a P/Invoke dependency.
     /// </summary>
     public bool AllowNativeDegradation { get; }
 
@@ -218,8 +218,7 @@ public sealed class BaseMemoryPool: MemoryPool<byte>
     /// </summary>
     /// <value>A singleton instance of memory pool for cryptographic material.</value>
     /// <remarks>
-    /// Unlike the base <see cref="MemoryPool{T}.Shared"/>, this returns a lazily-initialized
-    /// singleton so that callers who expect shared-state semantics get correct behavior.
+    /// This returns a lazily-initialized singleton, so every caller shares one pool instance.
     /// The shared instance uses the default capacity strategy, has tracing enabled, has no native backing
     /// wired, and is strict (so <see cref="AllocationKind.Native"/> throws — <see cref="Shared"/> is the
     /// general pool, not a secure key pool).
@@ -237,8 +236,8 @@ public sealed class BaseMemoryPool: MemoryPool<byte>
     /// </param>
     /// <param name="allowNativeDegradation">
     /// When <see langword="false"/> (the default), an <see cref="AllocationKind.Native"/> request with no
-    /// <paramref name="nativeBacking"/> wired throws, so the pool fails loud on misconfiguration rather than
-    /// silently handing back weaker memory. When <see langword="true"/>, such a request degrades to
+    /// <paramref name="nativeBacking"/> wired throws, so the pool never hands back weaker memory on
+    /// misconfiguration. When <see langword="true"/>, such a request degrades to
     /// <see cref="AllocationKind.Pinned"/> — the explicit portable-floor opt-in. See <see cref="AllowNativeDegradation"/>.
     /// </param>
     /// <param name="nativeRentMode">
@@ -272,8 +271,8 @@ public sealed class BaseMemoryPool: MemoryPool<byte>
     /// </param>
     /// <param name="allowNativeDegradation">
     /// When <see langword="false"/> (the default), an <see cref="AllocationKind.Native"/> request with no
-    /// <paramref name="nativeBacking"/> wired throws, so the pool fails loud on misconfiguration rather than
-    /// silently handing back weaker memory. When <see langword="true"/>, such a request degrades to
+    /// <paramref name="nativeBacking"/> wired throws, so the pool never hands back weaker memory on
+    /// misconfiguration. When <see langword="true"/>, such a request degrades to
     /// <see cref="AllocationKind.Pinned"/> — the explicit portable-floor opt-in. See <see cref="AllowNativeDegradation"/>.
     /// </param>
     /// <param name="nativeRentMode">
@@ -361,7 +360,7 @@ public sealed class BaseMemoryPool: MemoryPool<byte>
     /// <param name="bufferSize">The exact number of elements required in the buffer.</param>
     /// <returns>
     /// An <see cref="IMemoryOwner{T}"/> that provides access to the rented memory.
-    /// The returned memory will be exactly <paramref name="bufferSize"/> elements.
+    /// The returned memory is exactly <paramref name="bufferSize"/> elements.
     /// </returns>
     /// <exception cref="ObjectDisposedException">Thrown when the pool has been disposed.</exception>
     /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="bufferSize"/> is less than or equal to zero.</exception>
@@ -380,15 +379,14 @@ public sealed class BaseMemoryPool: MemoryPool<byte>
     /// <param name="kind">How the buffer is backed.</param>
     /// <returns>
     /// An <see cref="IMemoryOwner{T}"/> that provides access to the rented memory.
-    /// The returned memory will be exactly <paramref name="bufferSize"/> elements.
+    /// The returned memory is exactly <paramref name="bufferSize"/> elements.
     /// </returns>
     /// <exception cref="ObjectDisposedException">Thrown when the pool has been disposed.</exception>
     /// <exception cref="ArgumentOutOfRangeException">Thrown when <paramref name="bufferSize"/> is less than or equal to zero.</exception>
     /// <remarks>
     /// <para>
-    /// This method is thread-safe and will automatically create (size, kind)-specific slabs
-    /// as needed. The returned memory is guaranteed to be exactly the requested size,
-    /// unlike some memory pools that may return larger buffers for efficiency.
+    /// This method is thread-safe and creates (size, kind)-specific slabs as needed. The returned
+    /// memory is exactly the requested size.
     /// </para>
     /// <para>
     /// <see cref="AllocationKind.Managed"/> is backed by an ordinary managed array,
@@ -414,7 +412,7 @@ public sealed class BaseMemoryPool: MemoryPool<byte>
 
         //Native is the only kind that lives outside this assembly. When a backing is wired the rental is
         //served per NativeRentMode below; when not, the request either degrades to Pinned — the strongest
-        //protection this browser-clean leaf offers without a P/Invoke dependency — or fails loud, depending
+        //protection this browser-compatible assembly offers without a P/Invoke dependency — or throws, depending
         //on AllowNativeDegradation. The decision is made (and any throw raised) before the tracing activity
         //is started, so a disallowed-degradation request never leaves a dangling activity behind.
         AllocationKind effectiveKind = kind;
@@ -424,7 +422,7 @@ public sealed class BaseMemoryPool: MemoryPool<byte>
             if(!AllowNativeDegradation)
             {
                 throw new InvalidOperationException(
-                    "Native requested but no NativeBackingAllocator is wired and this pool disallows degradation; wire a backing or construct with allowNativeDegradation:true to fall back to Pinned");
+                    "Native requested but no NativeBackingAllocator is wired and this pool disallows degradation. Wire a backing or construct with allowNativeDegradation:true to fall back to Pinned.");
             }
 
             effectiveKind = AllocationKind.Pinned;
@@ -433,8 +431,8 @@ public sealed class BaseMemoryPool: MemoryPool<byte>
 
         //Single activity spans the entire rental lifecycle from rent to return.
         //Ownership is transferred to the owner which disposes it on return.
-        //StartActivity sets Activity.Current to the new activity. This is the intended
-        //behavior: the lifecycle activity is the ambient context during the rental scope.
+        //StartActivity sets Activity.Current to the new activity, so the lifecycle activity is the
+        //ambient context during the rental scope.
         //When the owner's Dispose calls LifecycleActivity.Dispose, Activity.Stop
         //automatically restores Activity.Current to its parent.
         Activity? activity = TracingEnabled
@@ -548,7 +546,7 @@ public sealed class BaseMemoryPool: MemoryPool<byte>
     /// Call this method periodically in long-running services to return unused memory
     /// to the operating system. Slabs that still have rented segments are left untouched.
     /// Per-rent isolated native rentals are not slab-pooled and so are unaffected by this method;
-    /// protected native slabs with no active rentals ARE reclaimed (their backing region is
+    /// protected native slabs with no active rentals are reclaimed (their backing region is
     /// zeroed and disposed, releasing the locked memory).
     /// </para>
     /// <para>
@@ -629,12 +627,11 @@ public sealed class BaseMemoryPool: MemoryPool<byte>
                     }
                     Slabs.Clear();
 
-                    //Unlike the managed slabs above — whose backing arrays stay valid, GC-tracked
-                    //objects after disposal, so a straggling reader just sees zeros — disposing a
-                    //native slab UNLOCKS AND FREES real native memory. A region with outstanding
-                    //rentals is therefore only marked: it zeroes and releases itself when its last
-                    //rental returns, backstopped by the backing owner's finalizer if the rental
-                    //leaks. Idle regions are released here immediately.
+                    //The backing arrays of the managed slabs above stay valid, GC-tracked objects after
+                    //disposal, so a straggling reader sees zeros. Disposing a native slab unlocks and
+                    //frees native memory. A region with outstanding rentals is therefore only marked: it
+                    //zeroes and releases itself when its last rental returns, backstopped by the backing
+                    //owner's finalizer if the rental leaks. Idle regions are released here immediately.
                     foreach(var nativeSlabList in NativeSlabs.Values)
                     {
                         foreach(var nativeSlab in nativeSlabList)
@@ -680,9 +677,9 @@ public sealed class BaseMemoryPool: MemoryPool<byte>
 
     /// <summary>
     /// Serves a protected-slab native rental: an existing slab with space when one exists,
-    /// otherwise a freshly allocated backing region. The injected backing is invoked OUTSIDE the
+    /// otherwise a freshly allocated backing region. The injected backing is invoked outside the
     /// pool lock — it may make syscalls (mmap/mlock/VirtualLock) or take arbitrary time, and the
-    /// per-rent isolated path already calls it unlocked — so two racing threads can both create a
+    /// per-rent isolated path also calls it unlocked — so two racing threads can both create a
     /// region for the same size; the loser's untouched region is disposed, a rare cost preferred
     /// over a pool-wide stall.
     /// </summary>
@@ -737,7 +734,7 @@ public sealed class BaseMemoryPool: MemoryPool<byte>
 
                 var rentalFromFresh = new NativeSlabMemoryOwner(freshSlab, segmentIndex, this, activity);
 
-                //Ownership transferred to the pool's slab list; the finally must not release it.
+                //Ownership is transferred to the pool's slab list, so the finally must not release it.
                 freshSlab = null;
 
                 return rentalFromFresh;
@@ -896,7 +893,7 @@ public sealed class BaseMemoryPool: MemoryPool<byte>
         /// <param name="segmentCount">The number of segments to create in this slab.</param>
         /// <param name="pinned">
         /// When <see langword="true"/>, the backing array is allocated on the pinned object heap so it is
-        /// never GC-relocated and a zeroize-on-return actually wipes the bytes that held the secret.
+        /// never GC-relocated and a zeroize-on-return wipes the bytes that held the secret.
         /// </param>
         /// <exception cref="ArgumentOutOfRangeException">
         /// Thrown when <paramref name="segmentSize"/> or <paramref name="segmentCount"/> is less than or equal to zero.
@@ -915,7 +912,7 @@ public sealed class BaseMemoryPool: MemoryPool<byte>
             if(backingLength > Array.MaxLength)
             {
                 throw new ArgumentOutOfRangeException(nameof(segmentCount),
-                    $"A slab of {segmentCount} segments of {segmentSize} bytes each needs {backingLength} bytes, above the maximum array length of {Array.MaxLength}.");
+                    $"A slab of '{segmentCount}' segments of '{segmentSize}' bytes each needs '{backingLength}' bytes, above the maximum array length of '{Array.MaxLength}'.");
             }
 
             SegmentSize = segmentSize;
@@ -1006,15 +1003,15 @@ public sealed class BaseMemoryPool: MemoryPool<byte>
             ArgumentOutOfRangeException.ThrowIfNegative(index);
             ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(index, SegmentCount);
 
-            //Double-return protection: verify the segment is actually rented.
+            //Double-return protection: the segment must be rented.
             if(!RentedSegments[index])
             {
                 throw new InvalidOperationException(
                     "Segment was not rented or has already been returned.");
             }
 
-            //Zero the segment for security before returning — house discipline is
-            //CryptographicOperations.ZeroMemory (never Span.Clear), which the compiler cannot elide.
+            //The segment is zeroed with CryptographicOperations.ZeroMemory, which the compiler cannot
+            //elide, before it is returned.
             CryptographicOperations.ZeroMemory(Buffer.AsSpan(index * SegmentSize, SegmentSize));
 
             RentedSegments[index] = false;
@@ -1046,8 +1043,6 @@ public sealed class BaseMemoryPool: MemoryPool<byte>
     /// <para>
     /// A single tracing activity spans the full rental lifecycle. On disposal, a return
     /// event is recorded on the activity and then the activity is stopped and disposed.
-    /// This eliminates the need to manipulate <see cref="Activity.Current"/> and avoids
-    /// async context pollution.
     /// </para>
     /// </remarks>
     [DebuggerDisplay("SlabMemoryOwner: Size={Slab.SegmentSize}, Disposed={Disposed}")]
@@ -1055,16 +1050,28 @@ public sealed class BaseMemoryPool: MemoryPool<byte>
     {
         /// <summary>
         /// Activity tracking the full rental lifecycle from rent to return.
-        /// Null when tracing is disabled or no listener is attached.
+        /// It is null when tracing is disabled or no listener is attached.
         /// </summary>
         private Activity? LifecycleActivity { get; }
 
+        /// <summary>
+        /// The slab that provided the segment.
+        /// </summary>
         private Slab Slab { get; }
 
+        /// <summary>
+        /// The segment index within the slab.
+        /// </summary>
         private int Index { get; }
 
+        /// <summary>
+        /// The memory pool that owns the slab.
+        /// </summary>
         private BaseMemoryPool Pool { get; }
 
+        /// <summary>
+        /// Indicates whether this owner has been disposed.
+        /// </summary>
         private bool Disposed { get; set; }
 
 
@@ -1118,9 +1125,8 @@ public sealed class BaseMemoryPool: MemoryPool<byte>
         /// </summary>
         /// <remarks>
         /// If the pool or slab has already been disposed (e.g. during application shutdown),
-        /// the return operation fails gracefully. The lifecycle activity records an error
-        /// status but no exception propagates, since throwing from Dispose causes cascading
-        /// failures in <see langword="finally"/> blocks.
+        /// the lifecycle activity records an error status and no exception propagates, since
+        /// throwing from Dispose causes cascading failures in <see langword="finally"/> blocks.
         /// </remarks>
         public void Dispose()
         {
@@ -1170,12 +1176,25 @@ public sealed class BaseMemoryPool: MemoryPool<byte>
     [DebuggerDisplay("NativeMemoryOwner: Disposed={Disposed}")]
     private sealed class NativeMemoryOwner: IMemoryOwner<byte>
     {
+        /// <summary>
+        /// The activity tracking the full rental lifecycle from rent to return.
+        /// It is null when tracing is disabled or no listener is attached.
+        /// </summary>
         private Activity? LifecycleActivity { get; }
 
+        /// <summary>
+        /// The native owner whose disposal zeroes, unlocks and frees the memory.
+        /// </summary>
         private IMemoryOwner<byte> Inner { get; }
 
+        /// <summary>
+        /// The memory pool that served the rental.
+        /// </summary>
         private BaseMemoryPool Pool { get; }
 
+        /// <summary>
+        /// Indicates whether this owner has been disposed.
+        /// </summary>
         private bool Disposed { get; set; }
 
 
@@ -1222,7 +1241,8 @@ public sealed class BaseMemoryPool: MemoryPool<byte>
 
         /// <summary>
         /// Disposes the wrapped native owner (which zeroes, unlocks and frees) and finalizes the
-        /// lifecycle activity. Pool return accounting fails gracefully if the pool is already disposed.
+        /// lifecycle activity. Pool return accounting is skipped without an exception if the pool is
+        /// already disposed.
         /// </summary>
         public void Dispose()
         {
@@ -1265,7 +1285,7 @@ public sealed class BaseMemoryPool: MemoryPool<byte>
     /// <summary>
     /// One protected native slab: a single region from the injected
     /// <see cref="NativeBackingAllocator"/> subdivided into exact-size segments, each bracketed by
-    /// per-segment software canaries. Density in place of per-secret hardware guards — hardware
+    /// per-segment software canaries. This trades per-secret hardware guards for density: hardware
     /// protection is page-granular, so many small secrets (up to the pool's capacity strategy)
     /// share one locked region instead of costing pages each. Canaries are laid down at
     /// construction and verified when a segment
@@ -1278,7 +1298,7 @@ public sealed class BaseMemoryPool: MemoryPool<byte>
     private sealed class NativeSlab: IDisposable
     {
         /// <summary>
-        /// The length in bytes of each software canary. Two per segment, leading and trailing;
+        /// The length in bytes of each software canary. Each segment has two, leading and trailing;
         /// a 16-byte leading canary also keeps segment data 16-byte aligned relative to the
         /// region start.
         /// </summary>
@@ -1312,8 +1332,8 @@ public sealed class BaseMemoryPool: MemoryPool<byte>
 
         /// <summary>
         /// This slab's random canary value, written into every segment's leading and trailing
-        /// canary slots at construction. Not a secret — it exists to detect accidental overruns,
-        /// not to resist an in-process attacker who can read memory anyway.
+        /// canary slots at construction. It is not a secret: it exists to detect accidental overruns,
+        /// not to resist an in-process attacker who can read memory.
         /// </summary>
         private byte[] CanaryTemplate { get; }
 
@@ -1373,7 +1393,7 @@ public sealed class BaseMemoryPool: MemoryPool<byte>
             if(regionLength > int.MaxValue)
             {
                 throw new ArgumentOutOfRangeException(nameof(segmentCount),
-                    $"A native slab of {segmentCount} segments of {segmentSize} bytes each (plus canaries) needs {regionLength} bytes, above the maximum backing allocation of {int.MaxValue} bytes.");
+                    $"A native slab of '{segmentCount}' segments of '{segmentSize}' bytes each (plus canaries) needs '{regionLength}' bytes, above the maximum backing allocation of '{int.MaxValue}' bytes.");
             }
 
             IMemoryOwner<byte> region = backing((int)regionLength);
@@ -1384,7 +1404,7 @@ public sealed class BaseMemoryPool: MemoryPool<byte>
                 region.Dispose();
 
                 throw new InvalidOperationException(
-                    $"The native backing returned {actualLength} bytes for a requested region of {regionLength}; the NativeBackingAllocator contract is exact-size.");
+                    $"The native backing returned '{actualLength}' bytes for a requested region of '{regionLength}' bytes. The NativeBackingAllocator contract is exact-size.");
             }
 
             return new NativeSlab(segmentSize, segmentCount, (int)stride, (int)regionLength, region);
@@ -1405,7 +1425,7 @@ public sealed class BaseMemoryPool: MemoryPool<byte>
             CanaryTemplate = RandomNumberGenerator.GetBytes(CanarySize);
 
             //Canaries are laid down for every segment up front so a segment's brackets are
-            //verifiable over its whole lifetime, not only after its first rent.
+            //verifiable over its whole lifetime.
             var regionSpan = region.Memory.Span;
             for(int i = 0; i < segmentCount; i++)
             {
@@ -1501,7 +1521,7 @@ public sealed class BaseMemoryPool: MemoryPool<byte>
             ArgumentOutOfRangeException.ThrowIfNegative(index);
             ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(index, SegmentCount);
 
-            //Double-return protection: verify the segment is actually rented.
+            //Double-return protection: the segment must be rented.
             if(!RentedSegments[index])
             {
                 throw new InvalidOperationException(
@@ -1512,8 +1532,8 @@ public sealed class BaseMemoryPool: MemoryPool<byte>
             bool isLeadingIntact = regionSpan.Slice(index * Stride, CanarySize).SequenceEqual(CanaryTemplate);
             bool isTrailingIntact = regionSpan.Slice((index * Stride) + CanarySize + SegmentSize, CanarySize).SequenceEqual(CanaryTemplate);
 
-            //The secret is zeroed on every exit path, violation or not — house discipline is
-            //CryptographicOperations.ZeroMemory (never Span.Clear), which the compiler cannot elide.
+            //The secret is zeroed on every exit path, violation or not, with
+            //CryptographicOperations.ZeroMemory, which the compiler cannot elide.
             CryptographicOperations.ZeroMemory(regionSpan.Slice((index * Stride) + CanarySize, SegmentSize));
 
             RentedSegments[index] = false;
@@ -1526,9 +1546,9 @@ public sealed class BaseMemoryPool: MemoryPool<byte>
                 return;
             }
 
-            //A stomped canary means something wrote outside the rented exact-size span — native
-            //interop handed a wrong length, or genuine corruption. The segment is retired rather
-            //than recycled, and the failure surfaces loudly to the disposer.
+            //A stomped canary means something wrote outside the rented exact-size span: native
+            //interop handed a wrong length, or memory is corrupted. The segment is retired rather
+            //than recycled, and a CanaryViolationException is thrown to the disposer.
             RetiredSegments++;
             string stomped = !isLeadingIntact && !isTrailingIntact
                 ? "leading and trailing canaries"
@@ -1536,7 +1556,7 @@ public sealed class BaseMemoryPool: MemoryPool<byte>
             DisposeIfIdleAndMarked();
 
             throw new CanaryViolationException(
-                $"A protected-slab segment of {SegmentSize} bytes was returned with a stomped {stomped}: memory outside the rented span was written. The contents were zeroed and the segment retired.");
+                $"A protected-slab segment of '{SegmentSize}' bytes was returned with a canary violation: '{stomped}'. Memory outside the rented span was written. The contents were zeroed and the segment retired.");
         }
 
 
@@ -1561,7 +1581,7 @@ public sealed class BaseMemoryPool: MemoryPool<byte>
 
         /// <summary>
         /// Releases the region when a pool-disposal deferral is pending and the last outstanding
-        /// rental has now returned. Runs on the return path, under the pool lock.
+        /// rental has returned. Runs on the return path, under the pool lock.
         /// </summary>
         private void DisposeIfIdleAndMarked()
         {
@@ -1600,16 +1620,28 @@ public sealed class BaseMemoryPool: MemoryPool<byte>
     {
         /// <summary>
         /// Activity tracking the full rental lifecycle from rent to return.
-        /// Null when tracing is disabled or no listener is attached.
+        /// It is null when tracing is disabled or no listener is attached.
         /// </summary>
         private Activity? LifecycleActivity { get; }
 
+        /// <summary>
+        /// The native slab that provided the segment.
+        /// </summary>
         private NativeSlab Slab { get; }
 
+        /// <summary>
+        /// The segment index within the slab.
+        /// </summary>
         private int Index { get; }
 
+        /// <summary>
+        /// The memory pool that owns the slab.
+        /// </summary>
         private BaseMemoryPool Pool { get; }
 
+        /// <summary>
+        /// Indicates whether this owner has been disposed.
+        /// </summary>
         private bool Disposed { get; set; }
 
 
@@ -1660,7 +1692,7 @@ public sealed class BaseMemoryPool: MemoryPool<byte>
         /// <summary>
         /// Returns the segment to its native slab. The slab verifies canaries and zeroes the
         /// secret; the pool settles accounting. A <see cref="CanaryViolationException"/>
-        /// propagates deliberately — the caller must learn its interop stomped memory — while a
+        /// propagates — the caller must learn its interop stomped memory — while a
         /// pool disposed during shutdown is tolerated silently, as with the other owners.
         /// </summary>
         public void Dispose()
@@ -1680,14 +1712,14 @@ public sealed class BaseMemoryPool: MemoryPool<byte>
                 }
                 catch(ObjectDisposedException ex)
                 {
-                    //The pool or slab was disposed before this rental was returned — expected
-                    //during shutdown; the lifecycle activity records the error, nothing propagates.
+                    //The pool or slab was disposed before this rental was returned, which is expected
+                    //during shutdown. The lifecycle activity records the error and nothing propagates.
                     LifecycleActivity?.SetStatus(ActivityStatusCode.Error, ex.Message);
                 }
                 catch(CanaryViolationException ex)
                 {
-                    //The violation is a first-class telemetry event on the lifecycle activity; the
-                    //exception itself stays loud.
+                    //The violation is recorded as an event on the lifecycle activity and the exception
+                    //propagates.
                     LifecycleActivity?.AddEvent(new ActivityEvent("CanaryViolation", tags: new ActivityTagsCollection
                     {
                         { "segmentSize", Slab.SegmentSize },

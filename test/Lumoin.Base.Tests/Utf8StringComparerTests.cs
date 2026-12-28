@@ -11,6 +11,10 @@ namespace Lumoin.Base.Tests;
 [TestClass]
 public sealed class Utf8StringComparerTests
 {
+    /// <summary>
+    /// Under <see cref="Utf8StringComparer.Ordinal"/>, values over equal bytes are equal and hash alike, and
+    /// values over different bytes are unequal.
+    /// </summary>
     [TestMethod]
     public void OrdinalEqualityAndHashOverValues()
     {
@@ -24,6 +28,10 @@ public sealed class Utf8StringComparerTests
     }
 
 
+    /// <summary>
+    /// The comparer's hash of a value and of a span over the same bytes agree with each other, with
+    /// <c>Utf8String.ComputeHashCode</c> and with the value's own hash code.
+    /// </summary>
     [TestMethod]
     public void HashFacesAgreeAndUnifyWithStruct()
     {
@@ -39,6 +47,9 @@ public sealed class Utf8StringComparerTests
     }
 
 
+    /// <summary>
+    /// The span-to-value <c>Equals</c> overload compares a byte span with the bytes of a value.
+    /// </summary>
     [TestMethod]
     public void AlternateEqualsComparesSpanToValue()
     {
@@ -49,6 +60,9 @@ public sealed class Utf8StringComparerTests
     }
 
 
+    /// <summary>
+    /// <c>Compare</c> orders values by their bytes and returns zero for a value compared with itself.
+    /// </summary>
     [TestMethod]
     public void CompareOrdersByBytes()
     {
@@ -61,6 +75,10 @@ public sealed class Utf8StringComparerTests
     }
 
 
+    /// <summary>
+    /// The span-to-value <c>Create</c> throws <see cref="NotSupportedException"/>, which refuses span-keyed
+    /// insertion.
+    /// </summary>
     [TestMethod]
     public void CreateThrowsToRefuseSpanKeyedInsertion()
     {
@@ -68,6 +86,7 @@ public sealed class Utf8StringComparerTests
     }
 
 
+    /// <summary><c>Create</c> throws <see cref="ArgumentNullException"/> for a null hash function.</summary>
     [TestMethod]
     public void CreateRejectsNullHashFunction()
     {
@@ -75,6 +94,10 @@ public sealed class Utf8StringComparerTests
     }
 
 
+    /// <summary>
+    /// A custom hash function supplies the hash for spans and for values, a zero result is normalized to one,
+    /// and equality stays over the bytes.
+    /// </summary>
     [TestMethod]
     public void CustomHashFunctionDrivesBothFacesAndIsNormalized()
     {
@@ -94,6 +117,9 @@ public sealed class Utf8StringComparerTests
     }
 
 
+    /// <summary>
+    /// A frozen set built with the ordinal comparer is probed by byte span through its alternate lookup.
+    /// </summary>
     [TestMethod]
     public void EnablesZeroAllocFrozenSetProbingBySpan()
     {

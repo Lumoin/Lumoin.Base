@@ -13,16 +13,12 @@
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
     <EnablePackageValidation>true</EnablePackageValidation>
     <GenerateSBOM>true</GenerateSBOM>
-    <!-- This should be the published baseline version to validate against. First release, no baseline yet.
-    <PackageValidationBaselineVersion>0.0.1</PackageValidationBaselineVersion>
-    -->
 
     <!--
-      Lumoin.Base is bedrock: it MUST stay AOT / trim / browser-clean so EVERY family member,
-      including browser/WASM builds, can consume it. Any platform-specific memory backing (native
-      allocation + mlock/VirtualLock) lives in a SEPARATE non-browser assembly and is INJECTED via
-      the NativeBackingAllocator seam — never compiled into this leaf (that P/Invoke would trip
-      CA1416 against the browser target).
+      Lumoin.Base stays AOT-, trim- and browser-compatible so that browser/WASM builds can
+      consume it. Platform-specific memory backing (native allocation with mlock/VirtualLock)
+      lives in a separate non-browser assembly and is injected through the
+      NativeBackingAllocator seam.
     -->
     <IsAotCompatible>true</IsAotCompatible>
     <EnableTrimAnalyzer>true</EnableTrimAnalyzer>
@@ -62,7 +58,7 @@
     <Product>Lumoin.Base</Product>
     <!-- A real default description (projects override with a specific one); without it NuGet
          stamps the placeholder "Package Description" into the nuspec. -->
-    <Description>$(MSBuildProjectName) is part of Lumoin.Base, the dependency-free bedrock primitives shared across the Lumoin family of .NET libraries.</Description>
+    <Description>$(MSBuildProjectName) is part of Lumoin.Base, the dependency-free primitives shared across the Lumoin family of .NET libraries.</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
     <GeneratePackageOnBuild>false</GeneratePackageOnBuild>
@@ -76,7 +72,6 @@
     <IncludeSymbols>true</IncludeSymbols>
     <SymbolPackageFormat>snupkg</SymbolPackageFormat>
 
-    <!-- These are set by the continuous integration build (see main.yml). -->
     <PackageVersion>0.0.0</PackageVersion>
     <AssemblyVersion>0.0.0</AssemblyVersion>
     <FileVersion>0.0.0</FileVersion>
@@ -84,7 +79,6 @@
     <AssemblyInformationalVersion>0.0.0</AssemblyInformationalVersion>
     <NeutralLanguage>en-US</NeutralLanguage>
 
-    <!-- Release notes are authored by hand here; CHANGELOG.md is the source a human edits. -->
     <PackageReleaseNotes>See full changelog at https://github.com/Lumoin/Lumoin.Base/blob/main/CHANGELOG.md.</PackageReleaseNotes>
 
 

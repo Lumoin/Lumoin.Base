@@ -3,10 +3,10 @@ set -euo pipefail
 
 # Runs Stryker.NET mutation testing for each MSTest/Microsoft.Testing.Platform test
 # project in turn, invoked from inside the test project directory. Every test project
-# here references BOTH the dependency-free Lumoin.Base leaf AND its own specific
+# here references both the dependency-free Lumoin.Base leaf and its own specific
 # project, so Stryker's project auto-detection is always ambiguous (it errors out
 # with "Test project contains more than one project reference"); --project is passed
-# explicitly per test project to select the project that project is actually testing.
+# explicitly per test project to select the project that project is testing.
 #
 # Usage:
 #   ./run-stryker.sh                              # run for all three test projects
@@ -41,7 +41,7 @@ if [[ $# -ge 1 ]]; then
         fi
     done
     if [[ $found -eq 0 ]]; then
-        echo "Unknown test project '$requested'. Expected one of: ${test_projects[*]}" >&2
+        echo "Unknown test project '$requested'. Expected one of: '${test_projects[*]}'." >&2
         exit 1
     fi
     test_projects=("$requested")
@@ -53,7 +53,7 @@ for project in "${test_projects[@]}"; do
 
     mkdir -p "$output_dir"
 
-    echo "Running Stryker for $project..."
+    echo "Running Stryker for '$project'."
 
     (
         cd "$test_project_dir"
@@ -63,8 +63,8 @@ for project in "${test_projects[@]}"; do
     report="$(find "$output_dir" -name 'mutation-report.html' -print 2>/dev/null | sort | tail -n 1)"
 
     if [[ -n "$report" ]]; then
-        echo "Stryker HTML report for $project: $report"
+        echo "Stryker HTML report for '$project': '$report'."
     else
-        echo "Stryker finished for $project; no mutation-report.html found under $output_dir."
+        echo "Stryker finished for '$project'. No mutation-report.html was found under '$output_dir'."
     fi
 done

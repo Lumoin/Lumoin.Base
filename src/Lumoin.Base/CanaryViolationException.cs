@@ -3,20 +3,20 @@ namespace Lumoin.Base;
 /// <summary>
 /// Thrown when a protected-slab segment's software canary is found stomped as the segment is
 /// returned: something wrote outside the exact-size span that was rented — typically native
-/// interop handed a pointer with a wrong length, or a genuine memory-corruption bug.
+/// interop handed a pointer with a wrong length, or a memory-corruption bug.
 /// </summary>
 /// <remarks>
 /// <para>
 /// The pool responds before throwing: the segment's contents are zeroed regardless, the segment
 /// is retired (never recycled), and the violation is recorded on the rental's tracing activity
 /// and the <c>Lumoin.BaseMemoryPool.CanaryViolationsTotal</c> counter. The exception then
-/// surfaces from the rental owner's <see cref="IDisposable.Dispose"/> — deliberately loud, the
-/// protected-slab counterpart of the guarded per-rent tier's process abort, but recoverable:
-/// derived from <see cref="InvalidOperationException"/> so existing broad handlers still see it.
+/// surfaces from the rental owner's <see cref="IDisposable.Dispose"/>. It is the protected-slab
+/// counterpart of the guarded per-rent tier's process abort, but recoverable. It derives from
+/// <see cref="InvalidOperationException"/>, so a handler of that type catches it.
 /// </para>
 /// <para>
-/// Detection is delayed by design. Software canaries are verified on return, not enforced by
-/// hardware at write time — the trade that buys locked-memory density. See
+/// Detection is delayed. Software canaries are verified on return, not enforced by
+/// hardware at write time, which is what allows locked-memory density. See
 /// <see cref="NativeRentMode.ProtectedSlab"/>.
 /// </para>
 /// </remarks>

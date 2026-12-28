@@ -34,6 +34,7 @@ namespace Lumoin.Base;
 [DebuggerDisplay("{DebuggerView,nq}")]
 public sealed class Tag: IEquatable<Tag>
 {
+    /// <summary>The entries, each keyed by the type of its value.</summary>
     private FrozenDictionary<Type, object> Data { get; }
 
 
@@ -41,6 +42,8 @@ public sealed class Tag: IEquatable<Tag>
     public static Tag Empty { get; } = new(FrozenDictionary<Type, object>.Empty);
 
 
+    /// <summary>Initializes a tag over <paramref name="data"/>.</summary>
+    /// <param name="data">The entries of the tag.</param>
     private Tag(FrozenDictionary<Type, object> data)
     {
         Data = data;
@@ -239,11 +242,13 @@ public sealed class Tag: IEquatable<Tag>
     }
 
 
+    /// <summary>The text form of the tag: each entry as type name and value.</summary>
     private string TagString => Data.Count == 0
         ? "Tag: (empty)"
         : $"Tag: [{string.Join(", ", Data.Select(entry => $"{entry.Key.Name}={entry.Value}"))}]";
 
 
+    /// <summary>The debugger text; it is an error marker when formatting an entry throws.</summary>
     private string DebuggerView
     {
         get

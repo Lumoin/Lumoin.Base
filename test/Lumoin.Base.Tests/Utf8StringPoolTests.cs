@@ -14,6 +14,7 @@ namespace Lumoin.Base.Tests;
 [TestClass]
 public sealed class Utf8StringPoolTests
 {
+    /// <summary>Interning the same bytes twice returns equal values and keeps one entry.</summary>
     [TestMethod]
     public void InternReturnsSameValueForDuplicateBytes()
     {
@@ -27,6 +28,7 @@ public sealed class Utf8StringPoolTests
     }
 
 
+    /// <summary>Different bytes intern to unequal values and separate entries.</summary>
     [TestMethod]
     public void InternDistinguishesDifferentValues()
     {
@@ -40,6 +42,7 @@ public sealed class Utf8StringPoolTests
     }
 
 
+    /// <summary>A string is interned as its UTF-8 encoding.</summary>
     [TestMethod]
     public void InternStringEncodesAsUtf8()
     {
@@ -52,6 +55,7 @@ public sealed class Utf8StringPoolTests
     }
 
 
+    /// <summary>Interning a string and interning its UTF-8 bytes yield one entry.</summary>
     [TestMethod]
     public void InternStringDeduplicatesWithByteVersion()
     {
@@ -65,12 +69,15 @@ public sealed class Utf8StringPoolTests
     }
 
 
+    /// <summary>
+    /// A string longer than the 256-byte stackalloc gate round-trips and deduplicates with its UTF-8 bytes.
+    /// </summary>
     [TestMethod]
     public void InternLongStringFallsBackToPoolBuffer()
     {
         using Utf8StringPool pool = new();
 
-        //Longer than the 256-byte stackalloc gate, forcing the pooled-buffer encode path.
+        //The value is longer than the 256-byte stackalloc gate, which forces the pooled-buffer encode path.
         string longValue = new('a', 500);
         Utf8String interned = pool.Intern(longValue);
 
@@ -81,6 +88,10 @@ public sealed class Utf8StringPoolTests
     }
 
 
+    /// <summary>
+    /// After disposal, <c>Intern</c>, <c>TryGet</c> and <c>RentScratch</c> throw
+    /// <see cref="ObjectDisposedException"/>.
+    /// </summary>
     [TestMethod]
     public void DisposePreventsFurtherUse()
     {
@@ -94,6 +105,7 @@ public sealed class Utf8StringPoolTests
     }
 
 
+    /// <summary>Disposing a pool twice does not throw.</summary>
     [TestMethod]
     public void DoubleDisposeDoesNotThrow()
     {
@@ -103,6 +115,9 @@ public sealed class Utf8StringPoolTests
     }
 
 
+    /// <summary>
+    /// Values that overflow one slab are packed into a further slab, and all of them round-trip.
+    /// </summary>
     [TestMethod]
     public void ArenaPacksThenGrowsAcrossSlabs()
     {
@@ -121,6 +136,9 @@ public sealed class Utf8StringPoolTests
     }
 
 
+    /// <summary>
+    /// A value larger than the slab gets its own buffer, and a small value interned after it round-trips.
+    /// </summary>
     [TestMethod]
     public void OversizeValueGetsOwnBufferWithoutDisturbingCursor()
     {
@@ -139,6 +157,7 @@ public sealed class Utf8StringPoolTests
     }
 
 
+    /// <summary>A single-segment sequence interns to the same entry as a span over the same bytes.</summary>
     [TestMethod]
     public void InternSingleSegmentSequenceMatchesSpan()
     {
@@ -153,6 +172,7 @@ public sealed class Utf8StringPoolTests
     }
 
 
+    /// <summary>Interning a single-segment sequence rents no scratch buffer from the memory pool.</summary>
     [TestMethod]
     public void InternSingleSegmentSequenceAvoidsTheScratchBufferCopy()
     {
@@ -169,6 +189,7 @@ public sealed class Utf8StringPoolTests
     }
 
 
+    /// <summary>A multi-segment sequence interns to the same entry as a span over the same bytes.</summary>
     [TestMethod]
     public void InternMultiSegmentSequenceDeduplicatesWithSpan()
     {
@@ -183,6 +204,7 @@ public sealed class Utf8StringPoolTests
     }
 
 
+    /// <summary>A value split across several segments is interned with its bytes in order.</summary>
     [TestMethod]
     public void InternMultiSegmentSequencePreservesContent()
     {
@@ -195,6 +217,9 @@ public sealed class Utf8StringPoolTests
     }
 
 
+    /// <summary>
+    /// <c>RentScratch</c> throws <see cref="ArgumentOutOfRangeException"/> for a zero or negative length.
+    /// </summary>
     [TestMethod]
     public void RentScratchGuardsLength()
     {
@@ -205,6 +230,7 @@ public sealed class Utf8StringPoolTests
     }
 
 
+    /// <summary><c>RentScratch</c> returns a buffer of at least the requested length.</summary>
     [TestMethod]
     public void RentScratchReturnsRequestedLength()
     {
@@ -215,6 +241,9 @@ public sealed class Utf8StringPoolTests
     }
 
 
+    /// <summary>
+    /// <c>TryGet</c> misses an absent value without adding an entry or bytes, and finds an interned one.
+    /// </summary>
     [TestMethod]
     public void TryGetProbesWithoutGrowingTheArena()
     {
@@ -232,6 +261,9 @@ public sealed class Utf8StringPoolTests
     }
 
 
+    /// <summary>
+    /// Malformed UTF-8 is rejected by default and interned as opaque bytes when validation is off.
+    /// </summary>
     [TestMethod]
     public void ValidationIsOnByDefaultAndCanBeOptedOut()
     {
@@ -246,6 +278,9 @@ public sealed class Utf8StringPoolTests
     }
 
 
+    /// <summary>
+    /// A pool with <see cref="AllocationKind.Pinned"/> interns, round-trips and deduplicates a value.
+    /// </summary>
     [TestMethod]
     public void PinnedAllocationKindInternsAndRoundTrips()
     {
@@ -258,6 +293,10 @@ public sealed class Utf8StringPoolTests
     }
 
 
+    /// <summary>
+    /// The arena slab is rented from the underlying <see cref="BaseMemoryPool"/> with the chosen
+    /// <see cref="AllocationKind"/>.
+    /// </summary>
     [TestMethod]
     [DataRow(AllocationKind.Managed, "Managed")]
     [DataRow(AllocationKind.Pinned, "Pinned")]
@@ -301,10 +340,14 @@ public sealed class Utf8StringPoolTests
         var allocationKindTag = slabRent.GetTagItem("allocationKind");
         Assert.IsNotNull(allocationKindTag, "The lifecycle activity must carry the allocationKind tag.");
         Assert.AreEqual(expectedTag, allocationKindTag.ToString(),
-            $"The arena slab must be rented with allocationKind {expectedTag}.");
+            $"The arena slab must be rented with allocationKind '{expectedTag}'.");
     }
 
 
+    /// <summary>
+    /// A non-managed allocation kind with a memory pool other than a <see cref="BaseMemoryPool"/> throws
+    /// <see cref="ArgumentException"/>.
+    /// </summary>
     [TestMethod]
     public void NonManagedAllocationKindRequiresBaseMemoryPool()
     {
@@ -314,6 +357,7 @@ public sealed class Utf8StringPoolTests
     }
 
 
+    /// <summary>Disposing the string pool leaves an injected memory pool usable.</summary>
     [TestMethod]
     public void InjectedPoolIsNotDisposedByTheInterner()
     {
@@ -327,6 +371,10 @@ public sealed class Utf8StringPoolTests
     }
 
 
+    /// <summary>
+    /// With a custom comparer, an interned value carries the comparer's normalized hash and deduplication
+    /// holds.
+    /// </summary>
     [TestMethod]
     public void CustomComparerGivesDeterministicStampedHash()
     {
@@ -337,12 +385,16 @@ public sealed class Utf8StringPoolTests
         Utf8String interned = pool.Intern("stable"u8);
 
         Assert.AreEqual(Utf8String.NormalizeHash(Fnv1a32("stable"u8)), interned.GetHashCode());
+
         //Dedup still works under the custom regime.
         Assert.AreEqual(interned, pool.Intern("stable"u8));
         Assert.AreEqual(1, pool.Count);
     }
 
 
+    /// <summary>
+    /// The hash stored in an interned value equals the ordinal comparer's hash of the same bytes.
+    /// </summary>
     [TestMethod]
     public void OrdinalStoredHashEqualsBucketingHash()
     {
@@ -354,6 +406,9 @@ public sealed class Utf8StringPoolTests
     }
 
 
+    /// <summary>
+    /// <c>Reset</c> zeroes the count and the interned byte total and leaves the pool usable.
+    /// </summary>
     [TestMethod]
     public void ResetReclaimsAndAllowsReuse()
     {
@@ -374,6 +429,7 @@ public sealed class Utf8StringPoolTests
     }
 
 
+    /// <summary><c>Reset</c> keeps the validation setting of the pool.</summary>
     [TestMethod]
     public void ResetPreservesConfiguration()
     {
@@ -387,6 +443,7 @@ public sealed class Utf8StringPoolTests
     }
 
 
+    /// <summary>Consecutive <c>Reset</c> calls leave an empty, usable pool.</summary>
     [TestMethod]
     public void ResetCanBeCalledRepeatedly()
     {
@@ -401,6 +458,7 @@ public sealed class Utf8StringPoolTests
     }
 
 
+    /// <summary><c>Reset</c> on a disposed pool throws <see cref="ObjectDisposedException"/>.</summary>
     [TestMethod]
     public void ResetAfterDisposeThrows()
     {
@@ -411,6 +469,7 @@ public sealed class Utf8StringPoolTests
     }
 
 
+    /// <summary><c>Reset</c> leaves both the injected memory pool and the string pool usable.</summary>
     [TestMethod]
     public void ResetReturnsRentalsToInjectedPoolWithoutDisposingIt()
     {
@@ -423,12 +482,15 @@ public sealed class Utf8StringPoolTests
         using IMemoryOwner<byte> rental = BaseMemoryPool.Shared.Rent(16);
         Assert.IsGreaterThanOrEqualTo(16, rental.Memory.Length);
 
-        //And the reset pool itself still works.
+        //The reset pool itself still works.
         Assert.AreEqual("after", interner.Intern("after"u8).ToString());
         interner.Dispose();
     }
 
 
+    /// <summary>
+    /// <c>Reset</c> returns every rented slab to the memory pool and rents one slab for reuse.
+    /// </summary>
     [TestMethod]
     public void ResetReturnsEverySlabWhenMoreThanOneWasRented()
     {
@@ -445,10 +507,11 @@ public sealed class Utf8StringPoolTests
 
         //Reset disposes every slab rented up to that point, then rents exactly one fresh slab for reuse.
         Assert.AreEqual(countingPool.RentCount - 1, countingPool.DisposeCount,
-            "Reset must return every previously rented slab, not just the active one.");
+            "Reset must return every rented slab, not only the active one.");
     }
 
 
+    /// <summary><c>Count</c> on a disposed pool throws <see cref="ObjectDisposedException"/>.</summary>
     [TestMethod]
     public void CountAfterDisposeThrows()
     {
@@ -456,12 +519,13 @@ public sealed class Utf8StringPoolTests
         pool.Intern("term"u8);
         pool.Dispose();
 
-        //Count answered on a disposed pool would report a cleared table as a healthy zero; it throws like
-        //every other member instead, so a use-after-dispose surfaces where it happens.
+        //Count throws on a disposed pool like every other member, so a use-after-dispose surfaces
+        //where it happens.
         Assert.ThrowsExactly<ObjectDisposedException>(() => _ = pool.Count);
     }
 
 
+    /// <summary>A disposed pool publishes no observable measurements on a meter that outlives it.</summary>
     [TestMethod]
     public void DisposedPoolPublishesNoObservableMeasurements()
     {
@@ -513,6 +577,10 @@ public sealed class Utf8StringPoolTests
     }
 
 
+    /// <summary>
+    /// Splits <paramref name="data"/> into a sequence of segments of at most <paramref name="chunkSize"/>
+    /// bytes each.
+    /// </summary>
     private static ReadOnlySequence<byte> MultiSegment(ReadOnlyMemory<byte> data, int chunkSize)
     {
         BufferSegment first = new(data.Slice(0, Math.Min(chunkSize, data.Length)));
@@ -527,14 +595,19 @@ public sealed class Utf8StringPoolTests
     }
 
 
+    /// <summary>A sequence segment over one chunk of memory that links to a following segment.</summary>
     private sealed class BufferSegment: ReadOnlySequenceSegment<byte>
     {
+        /// <summary>Creates a segment over <paramref name="memory"/>.</summary>
         public BufferSegment(ReadOnlyMemory<byte> memory)
         {
             Memory = memory;
         }
 
 
+        /// <summary>
+        /// Links a new segment over <paramref name="memory"/> after this one and returns it.
+        /// </summary>
         public BufferSegment Append(ReadOnlyMemory<byte> memory)
         {
             BufferSegment next = new(memory)
@@ -551,17 +624,23 @@ public sealed class Utf8StringPoolTests
 
     /// <summary>
     /// A <see cref="MemoryPool{T}"/> stand-in that counts rents and returns, so a test can prove whether a
-    /// code path rented an extra (scratch or arena) buffer, or that every previously rented buffer was
-    /// actually released.
+    /// code path rented an extra (scratch or arena) buffer, or that every rented buffer is released.
     /// </summary>
     private sealed class CountingMemoryPool: MemoryPool<byte>
     {
+        /// <summary>The number of buffers rented.</summary>
         public int RentCount { get; private set; }
 
+        /// <summary>The number of rented buffers disposed.</summary>
         public int DisposeCount { get; private set; }
 
+        /// <summary>The largest buffer size the pool rents.</summary>
         public override int MaxBufferSize => int.MaxValue;
 
+        /// <summary>
+        /// Rents a managed array of <paramref name="minBufferSize"/> bytes, or of 4096 bytes when it is
+        /// negative, and counts the rent.
+        /// </summary>
         public override IMemoryOwner<byte> Rent(int minBufferSize = -1)
         {
             RentCount++;
@@ -570,15 +649,19 @@ public sealed class Utf8StringPoolTests
             return new CountingOwner(new byte[size], this);
         }
 
+        /// <summary>Releases nothing: the pool holds no resources.</summary>
         protected override void Dispose(bool disposing)
         {
         }
 
 
+        /// <summary>An owner of a managed array that counts its disposal on the pool.</summary>
         private sealed class CountingOwner(byte[] buffer, CountingMemoryPool pool): IMemoryOwner<byte>
         {
+            /// <summary>The rented buffer.</summary>
             public Memory<byte> Memory => buffer;
 
+            /// <summary>Counts the disposal on the pool.</summary>
             public void Dispose() => pool.DisposeCount++;
         }
     }

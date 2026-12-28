@@ -21,10 +21,9 @@ namespace Lumoin.Base.MemoryProtection;
 /// long. Dispose deterministically.
 /// </para>
 /// <para>
-/// Unlike the guarded tier in <c>Lumoin.Base.Libsodium</c>, the operating system provides no guard
-/// pages or canary here — this owner locks and wipes, nothing more. Pair the backing with
-/// <c>NativeRentMode.ProtectedSlab</c> when overrun detection is wanted: the pool's per-segment
-/// software canaries supply it on top of this locked region.
+/// The operating system provides no guard pages or canary here; this owner locks and wipes. Pair
+/// the backing with <c>NativeRentMode.ProtectedSlab</c> when overrun detection is wanted: the
+/// pool's per-segment software canaries supply it on top of this locked region.
 /// </para>
 /// </remarks>
 internal sealed unsafe class ProtectedMemoryOwner: MemoryManager<byte>
@@ -42,8 +41,8 @@ internal sealed unsafe class ProtectedMemoryOwner: MemoryManager<byte>
     private int LockedLength { get; }
 
     /// <summary>
-    /// The page-aligned allocation pointer. Zero once disposed; claimed atomically so the region
-    /// is released exactly once across concurrent disposals and the finalizer.
+    /// The page-aligned allocation pointer. It is zero once disposed and is claimed atomically so
+    /// the region is released exactly once across concurrent disposals and the finalizer.
     /// </summary>
     private nint pointer;
 
@@ -65,10 +64,10 @@ internal sealed unsafe class ProtectedMemoryOwner: MemoryManager<byte>
 
     /// <summary>
     /// Backstop for a leaked owner: releases the locked pages when the caller never disposed.
-    /// Deterministic disposal remains the contract; see the class remarks.
+    /// Deterministic disposal remains the contract, as the class remarks describe.
     /// </summary>
     [SuppressMessage("Reliability", "CA2015:Do not define finalizers for types derived from MemoryManager<T>",
-        Justification = "Owner-ratified backstop, same decision as SodiumMemoryOwner: a leaked owner must not hold locked pages (they exhaust RLIMIT_MEMLOCK / the working-set quota and keep the secret resident indefinitely). The span-outliving-owner hazard CA2015 warns about is undefined behavior for ANY IMemoryOwner and is not removed by moving the free elsewhere.")]
+        Justification = "A leaked owner must not hold locked pages: they exhaust RLIMIT_MEMLOCK or the working-set quota and keep the secret resident indefinitely. A span that outlives its owner is undefined behavior for any IMemoryOwner.")]
     ~ProtectedMemoryOwner()
     {
         Dispose(disposing: false);
@@ -113,7 +112,8 @@ internal sealed unsafe class ProtectedMemoryOwner: MemoryManager<byte>
 
 
     /// <summary>
-    /// Nothing to release: <see cref="Pin"/> takes no GC handle because native memory never moves.
+    /// There is nothing to release: <see cref="Pin"/> takes no GC handle because native memory
+    /// never moves.
     /// </summary>
     public override void Unpin()
     {
@@ -124,7 +124,7 @@ internal sealed unsafe class ProtectedMemoryOwner: MemoryManager<byte>
     /// Zeroes, unlocks, and frees the locked region exactly once. The whole page-rounded range is
     /// wiped with <see cref="CryptographicOperations.ZeroMemory(Span{byte})"/> while still locked
     /// and resident, then unlocked (an unlock failure cannot be surfaced from disposal and the
-    /// pages are freed regardless), then freed. Safe to call concurrently and repeatedly.
+    /// pages are freed regardless), then freed. It is safe to call concurrently and repeatedly.
     /// </summary>
     /// <param name="disposing">
     /// <see langword="true"/> from <see cref="IDisposable.Dispose"/>, <see langword="false"/> from

@@ -28,7 +28,7 @@ public sealed class EmptyMemoryOwner: IMemoryOwner<byte>
     public static EmptyMemoryOwner Instance { get; } = new();
 
 
-    /// <summary>Prevents external instantiation; use <see cref="Instance"/>.</summary>
+    /// <summary>Prevents external instantiation. <see cref="Instance"/> is the one instance.</summary>
     private EmptyMemoryOwner()
     {
     }
@@ -42,6 +42,6 @@ public sealed class EmptyMemoryOwner: IMemoryOwner<byte>
     /// <summary>Does nothing; there is no rented memory to return. Safe to call any number of times.</summary>
     public void Dispose()
     {
-        //Intentionally empty: a shared singleton with no resources.
+        //The body is empty because the shared singleton holds no resources.
     }
 }

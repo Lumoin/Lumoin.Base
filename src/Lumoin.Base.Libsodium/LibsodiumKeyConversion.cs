@@ -24,7 +24,7 @@ public static class LibsodiumKeyConversion
         if(ed25519PublicKey.Length != LibsodiumCrypto.Ed25519PublicKeyLength)
         {
             throw new ArgumentException(
-                $"An Ed25519 public key must be exactly {LibsodiumCrypto.Ed25519PublicKeyLength} bytes.",
+                $"An Ed25519 public key must be exactly '{LibsodiumCrypto.Ed25519PublicKeyLength}' bytes.",
                 nameof(ed25519PublicKey));
         }
 
@@ -51,7 +51,7 @@ public static class LibsodiumKeyConversion
     /// <param name="memoryPool">The pool to allocate the returned X25519 private scalar from.</param>
     /// <param name="scratchPool">
     /// The pool the transient expanded-secret-key scratch is rented from (see
-    /// <see cref="LibsodiumCrypto.AllocateSecretKeyScratch"/>). Deliberately separate from
+    /// <see cref="LibsodiumCrypto.AllocateSecretKeyScratch"/>). It is separate from
     /// <paramref name="memoryPool"/>: the scratch holds libsodium's 64-byte expanded secret key,
     /// whose protection posture (guarded native, locked, pinned or managed backing) is the
     /// caller's composition-time choice and need not match the output pool's.
@@ -77,7 +77,7 @@ public static class LibsodiumKeyConversion
         if(ed25519PrivateKeySeed.Length != LibsodiumCrypto.Ed25519SeedLength)
         {
             throw new ArgumentException(
-                $"An Ed25519 private key must be the {LibsodiumCrypto.Ed25519SeedLength}-byte RFC 8032 seed.",
+                $"An Ed25519 private key must be the RFC 8032 seed of '{LibsodiumCrypto.Ed25519SeedLength}' bytes.",
                 nameof(ed25519PrivateKeySeed));
         }
 

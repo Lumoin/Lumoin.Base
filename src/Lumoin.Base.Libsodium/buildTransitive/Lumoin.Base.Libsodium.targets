@@ -38,12 +38,11 @@
     <NativeFileReference Include="$(_LumoinLibsodiumWasmArchive)" />
   </ItemGroup>
 
-  <!-- The archive is guaranteed to link only against the Emscripten it was built with (a nearby
-       version usually links too, but nothing promises it). The natives job stamps that version
-       beside the archive, read from the workload's emscripten-version.txt, the same file the
-       workload's Sdk.props publishes as $(EmscriptenVersion). A mismatch is reported here as
-       warning LUMOIN0001, naming both versions, instead of surfacing later as an opaque link
-       error. Suppress with NoWarn when the mismatch is known to link. -->
+  <!-- The archive is guaranteed to link only against the Emscripten it was built with. That
+       version is recorded beside the archive in libsodium.a.emscripten-version, taken from the
+       workload's emscripten-version.txt, the same file the workload's Sdk.props publishes as
+       $(EmscriptenVersion). A mismatch is reported here as warning LUMOIN0001, naming both
+       versions. NoWarn LUMOIN0001 suppresses it. -->
 
   <Target Name="LumoinLibsodiumCheckWasmEmscriptenVersion"
           BeforeTargets="Build"
@@ -54,7 +53,7 @@
 
     <Warning Code="LUMOIN0001"
              Condition="'$(EmscriptenVersion)' != '' And '$(EmscriptenVersion)' != '$(_LumoinLibsodiumWasmArchiveEmscriptenVersion)'"
-             Text="Lumoin.Base.Libsodium's browser-wasm libsodium.a was built with Emscripten $(_LumoinLibsodiumWasmArchiveEmscriptenVersion), but this wasm-tools workload pins Emscripten $(EmscriptenVersion); the static link into dotnet.wasm may fail. Build with the .NET SDK band the package was built for, or use a package built for this one." />
+             Text="Lumoin.Base.Libsodium's browser-wasm libsodium.a was built with Emscripten '$(_LumoinLibsodiumWasmArchiveEmscriptenVersion)', but this wasm-tools workload pins Emscripten '$(EmscriptenVersion)'. The static link into dotnet.wasm may fail. Build with the .NET SDK band the package was built for, or use a package built for this one." />
   </Target>
 
 </Project>

@@ -67,7 +67,10 @@ public readonly struct Utf8String:
     /// </summary>
     private const int DeferredHashSentinel = 0;
 
+    /// <summary>The viewed UTF-8 bytes.</summary>
     private ReadOnlyMemory<byte> Bytes { get; }
+
+    /// <summary>The precomputed hash, or <see cref="DeferredHashSentinel"/> when the hash is deferred.</summary>
     private int PrecomputedHashCode { get; }
 
 
@@ -313,7 +316,7 @@ public readonly struct Utf8String:
     /// Writes the decoded UTF-16 characters into <paramref name="destination"/>.
     /// </summary>
     /// <remarks>
-    /// Implements <see cref="ISpanFormattable"/>. This is a real UTF-8 decode (not a byte copy);
+    /// Implements <see cref="ISpanFormattable"/>. This is a UTF-8 decode (not a byte copy);
     /// <paramref name="format"/> and <paramref name="provider"/> are ignored.
     /// </remarks>
     /// <param name="destination">The character span to write into.</param>
@@ -400,7 +403,7 @@ public readonly struct Utf8String:
     /// Lets a value flow into any <see cref="ReadOnlySpan{T}"/>-typed parameter — for example
     /// <c>a.SequenceEqual(b)</c> for two <see cref="Utf8String"/> values. Where an overload set offers both
     /// a <see cref="Utf8String"/> and a <see cref="ReadOnlySpan{T}"/> of <see cref="byte"/> parameter, this
-    /// conversion can influence overload resolution; pass <see cref="Span"/> explicitly to be unambiguous.
+    /// conversion can influence overload resolution. Passing <see cref="Span"/> explicitly is unambiguous.
     /// </remarks>
     /// <param name="value">The value to view.</param>
     public static implicit operator ReadOnlySpan<byte>(Utf8String value) => value.Bytes.Span;

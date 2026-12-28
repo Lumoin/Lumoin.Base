@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
@@ -16,26 +17,27 @@ namespace Lumoin.Base.Libsodium;
 /// instead, resolving against the packed static xcframework linked into the app binary.
 /// </summary>
 /// <remarks>
-/// All libsodium exports use the cdecl calling convention (<c>SODIUM_EXPORT</c>), declared
-/// explicitly so the win-x86 flavor does not silently marshal through the platform default.
-/// Every import restricts the Windows loader to <see cref="DllImportSearchPath.SafeDirectories"/>
-/// so a libsodium.dll planted in the current working directory can never be picked up.
+/// All libsodium exports use the cdecl calling convention (<c>SODIUM_EXPORT</c>), which every
+/// import declares explicitly.
+/// Every import searches the application's own directory first and then restricts the Windows
+/// loader to <see cref="DllImportSearchPath.SafeDirectories"/>, so a libsodium.dll planted in the
+/// current working directory can never be picked up.
 /// </remarks>
+[SuppressMessage("Security", "CA5393:Do not use unsafe DllImportSearchPath value",
+    Justification = "A native AOT application on Linux or macOS probes its own directory, where the packaged library is deployed, only when the import names AssemblyDirectory.")]
 internal static partial class NativeMethods
 {
     /// <summary>
-    /// The libsodium module name handed to the .NET native library loader.
+    /// Where the loader looks for the module: the application's own directory, then the
+    /// operating system's safe directories.
     /// </summary>
-#if IOS || MACCATALYST
-    // On iOS and Mac Catalyst libsodium is statically linked into the app binary (the packed
-    // xcframework, wired in by this package's buildTransitive NativeReference targets), and
-    // Apple platforms probe a named module only as a dynamic library — __Internal is the
-    // documented mechanism that resolves these imports against the current program and feeds
-    // the toolchain's exported-symbols list so they survive native linking.
-    private const string LibraryName = "__Internal";
-#else
-    private const string LibraryName = "libsodium";
-#endif
+    /// <remarks>
+    /// A native AOT application on Linux or macOS probes its own directory, where the packaged
+    /// library is deployed, only when the import names
+    /// <see cref="DllImportSearchPath.AssemblyDirectory"/>. On Windows
+    /// <see cref="DllImportSearchPath.SafeDirectories"/> covers the application directory.
+    /// </remarks>
+    private const DllImportSearchPath SearchPath = DllImportSearchPath.AssemblyDirectory | DllImportSearchPath.SafeDirectories;
 
 
     /// <summary>
@@ -48,7 +50,7 @@ internal static partial class NativeMethods
     /// </returns>
     [LibraryImport(LibraryName, EntryPoint = "sodium_init")]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-    [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+    [DefaultDllImportSearchPaths(SearchPath)]
     internal static partial int Init();
 
 
@@ -59,7 +61,7 @@ internal static partial class NativeMethods
     /// <returns>A pointer to the version string.</returns>
     [LibraryImport(LibraryName, EntryPoint = "sodium_version_string")]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-    [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+    [DefaultDllImportSearchPaths(SearchPath)]
     internal static partial nint VersionString();
 
 
@@ -71,7 +73,7 @@ internal static partial class NativeMethods
     /// <param name="size">The number of bytes to fill; must equal <paramref name="buffer"/>'s length.</param>
     [LibraryImport(LibraryName, EntryPoint = "randombytes_buf")]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-    [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+    [DefaultDllImportSearchPaths(SearchPath)]
     internal static partial void RandomBytes(Span<byte> buffer, nuint size);
 
 
@@ -90,7 +92,7 @@ internal static partial class NativeMethods
     /// <returns><c>0</c> on success.</returns>
     [LibraryImport(LibraryName, EntryPoint = "crypto_sign_seed_keypair")]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-    [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+    [DefaultDllImportSearchPaths(SearchPath)]
     internal static partial int SignSeedKeypair(Span<byte> publicKey, nint secretKey, ReadOnlySpan<byte> seed);
 
 
@@ -100,8 +102,8 @@ internal static partial class NativeMethods
     /// </summary>
     /// <param name="signature">Receives the <see cref="LibsodiumCrypto.Ed25519SignatureLength"/>-byte signature.</param>
     /// <param name="signatureLengthPointer">
-    /// Optional pointer to receive the actual signature length; pass zero since Ed25519 signatures
-    /// are always exactly <see cref="LibsodiumCrypto.Ed25519SignatureLength"/> bytes.
+    /// Optional pointer to receive the actual signature length. Callers pass zero, since Ed25519
+    /// signatures are always exactly <see cref="LibsodiumCrypto.Ed25519SignatureLength"/> bytes.
     /// </param>
     /// <param name="message">The message to sign.</param>
     /// <param name="messageLength">The message length in bytes.</param>
@@ -111,7 +113,7 @@ internal static partial class NativeMethods
     /// <returns><c>0</c> on success.</returns>
     [LibraryImport(LibraryName, EntryPoint = "crypto_sign_detached")]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-    [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+    [DefaultDllImportSearchPaths(SearchPath)]
     internal static partial int SignDetached(Span<byte> signature, nint signatureLengthPointer, ReadOnlySpan<byte> message, ulong messageLength, nint secretKey);
 
 
@@ -126,7 +128,7 @@ internal static partial class NativeMethods
     /// <returns><c>0</c> if the signature is valid; <c>-1</c> otherwise.</returns>
     [LibraryImport(LibraryName, EntryPoint = "crypto_sign_verify_detached")]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-    [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+    [DefaultDllImportSearchPaths(SearchPath)]
     internal static partial int VerifyDetached(ReadOnlySpan<byte> signature, ReadOnlySpan<byte> message, ulong messageLength, ReadOnlySpan<byte> publicKey);
 
 
@@ -139,7 +141,7 @@ internal static partial class NativeMethods
     /// <returns><c>0</c> on success.</returns>
     [LibraryImport(LibraryName, EntryPoint = "crypto_scalarmult_base")]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-    [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+    [DefaultDllImportSearchPaths(SearchPath)]
     internal static partial int ScalarMultBase(Span<byte> publicPoint, ReadOnlySpan<byte> scalar);
 
 
@@ -153,7 +155,7 @@ internal static partial class NativeMethods
     /// <returns><c>0</c> on success; <c>-1</c> if the result is the all-zero point (a low-order input).</returns>
     [LibraryImport(LibraryName, EntryPoint = "crypto_scalarmult")]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-    [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+    [DefaultDllImportSearchPaths(SearchPath)]
     internal static partial int ScalarMult(Span<byte> sharedPoint, ReadOnlySpan<byte> scalar, ReadOnlySpan<byte> peerPoint);
 
 
@@ -166,7 +168,7 @@ internal static partial class NativeMethods
     /// <returns><c>0</c> on success.</returns>
     [LibraryImport(LibraryName, EntryPoint = "crypto_sign_ed25519_pk_to_curve25519")]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-    [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+    [DefaultDllImportSearchPaths(SearchPath)]
     internal static partial int PublicKeyToCurve25519(Span<byte> curve25519PublicKey, ReadOnlySpan<byte> ed25519PublicKey);
 
 
@@ -183,7 +185,7 @@ internal static partial class NativeMethods
     /// <returns><c>0</c> on success.</returns>
     [LibraryImport(LibraryName, EntryPoint = "crypto_sign_ed25519_sk_to_curve25519")]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-    [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+    [DefaultDllImportSearchPaths(SearchPath)]
     internal static partial int SecretKeyToCurve25519(Span<byte> curve25519SecretKey, nint ed25519SecretKey);
 
 
@@ -192,18 +194,18 @@ internal static partial class NativeMethods
     /// appended to the ciphertext.
     /// </summary>
     /// <param name="ciphertext">Receives message length + <see cref="LibsodiumCrypto.XChaCha20Poly1305TagLength"/> bytes.</param>
-    /// <param name="ciphertextLengthPointer">Optional pointer to receive the ciphertext length; pass zero.</param>
+    /// <param name="ciphertextLengthPointer">Optional pointer to receive the ciphertext length. Callers pass zero.</param>
     /// <param name="message">The plaintext.</param>
     /// <param name="messageLength">The plaintext length in bytes.</param>
     /// <param name="associatedData">Additional authenticated data; may be empty.</param>
     /// <param name="associatedDataLength">The additional data length in bytes.</param>
-    /// <param name="notUsedSecretNonce">Unused (<c>nsec</c>); pass zero.</param>
+    /// <param name="notUsedSecretNonce">Unused (<c>nsec</c>). Callers pass zero.</param>
     /// <param name="nonce">The <see cref="LibsodiumCrypto.XChaCha20Poly1305NonceLength"/>-byte public nonce.</param>
     /// <param name="key">The <see cref="LibsodiumCrypto.XChaCha20Poly1305KeyLength"/>-byte key.</param>
     /// <returns><c>0</c> on success.</returns>
     [LibraryImport(LibraryName, EntryPoint = "crypto_aead_xchacha20poly1305_ietf_encrypt")]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-    [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+    [DefaultDllImportSearchPaths(SearchPath)]
     internal static partial int AeadXChaCha20Poly1305Encrypt(Span<byte> ciphertext, nint ciphertextLengthPointer, ReadOnlySpan<byte> message, ulong messageLength, ReadOnlySpan<byte> associatedData, ulong associatedDataLength, nint notUsedSecretNonce, ReadOnlySpan<byte> nonce, ReadOnlySpan<byte> key);
 
 
@@ -212,8 +214,8 @@ internal static partial class NativeMethods
     /// Poly1305 tag before releasing any plaintext.
     /// </summary>
     /// <param name="message">Receives ciphertext length - <see cref="LibsodiumCrypto.XChaCha20Poly1305TagLength"/> bytes.</param>
-    /// <param name="messageLengthPointer">Optional pointer to receive the plaintext length; pass zero.</param>
-    /// <param name="notUsedSecretNonce">Unused (<c>nsec</c>); pass zero.</param>
+    /// <param name="messageLengthPointer">Optional pointer to receive the plaintext length. Callers pass zero.</param>
+    /// <param name="notUsedSecretNonce">Unused (<c>nsec</c>). Callers pass zero.</param>
     /// <param name="ciphertext">The ciphertext with the appended tag.</param>
     /// <param name="ciphertextLength">The ciphertext length in bytes.</param>
     /// <param name="associatedData">The additional authenticated data the message was sealed with; may be empty.</param>
@@ -223,7 +225,7 @@ internal static partial class NativeMethods
     /// <returns><c>0</c> when the tag verifies; <c>-1</c> otherwise (no plaintext is released).</returns>
     [LibraryImport(LibraryName, EntryPoint = "crypto_aead_xchacha20poly1305_ietf_decrypt")]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-    [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+    [DefaultDllImportSearchPaths(SearchPath)]
     internal static partial int AeadXChaCha20Poly1305Decrypt(Span<byte> message, nint messageLengthPointer, nint notUsedSecretNonce, ReadOnlySpan<byte> ciphertext, ulong ciphertextLength, ReadOnlySpan<byte> associatedData, ulong associatedDataLength, ReadOnlySpan<byte> nonce, ReadOnlySpan<byte> key);
 
 
@@ -240,7 +242,7 @@ internal static partial class NativeMethods
     /// <returns><c>0</c> on success.</returns>
     [LibraryImport(LibraryName, EntryPoint = "crypto_kem_mlkem768_seed_keypair")]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-    [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+    [DefaultDllImportSearchPaths(SearchPath)]
     internal static partial int MlKem768SeedKeypair(Span<byte> publicKey, nint secretKey, ReadOnlySpan<byte> seed);
 
 
@@ -255,7 +257,7 @@ internal static partial class NativeMethods
     /// <returns><c>0</c> on success.</returns>
     [LibraryImport(LibraryName, EntryPoint = "crypto_kem_mlkem768_keypair")]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-    [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+    [DefaultDllImportSearchPaths(SearchPath)]
     internal static partial int MlKem768Keypair(Span<byte> publicKey, nint secretKey);
 
 
@@ -269,7 +271,7 @@ internal static partial class NativeMethods
     /// <returns><c>0</c> on success.</returns>
     [LibraryImport(LibraryName, EntryPoint = "crypto_kem_mlkem768_enc")]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-    [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+    [DefaultDllImportSearchPaths(SearchPath)]
     internal static partial int MlKem768Encapsulate(Span<byte> ciphertext, Span<byte> sharedSecret, ReadOnlySpan<byte> publicKey);
 
 
@@ -284,7 +286,7 @@ internal static partial class NativeMethods
     /// <returns><c>0</c> on success.</returns>
     [LibraryImport(LibraryName, EntryPoint = "crypto_kem_mlkem768_dec")]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-    [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+    [DefaultDllImportSearchPaths(SearchPath)]
     internal static partial int MlKem768Decapsulate(Span<byte> sharedSecret, ReadOnlySpan<byte> ciphertext, nint secretKey);
 
 
@@ -301,7 +303,7 @@ internal static partial class NativeMethods
     /// <returns><c>0</c> on success.</returns>
     [LibraryImport(LibraryName, EntryPoint = "crypto_kem_xwing_seed_keypair")]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-    [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+    [DefaultDllImportSearchPaths(SearchPath)]
     internal static partial int XWingSeedKeypair(Span<byte> publicKey, nint secretKey, ReadOnlySpan<byte> seed);
 
 
@@ -316,7 +318,7 @@ internal static partial class NativeMethods
     /// <returns><c>0</c> on success.</returns>
     [LibraryImport(LibraryName, EntryPoint = "crypto_kem_xwing_keypair")]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-    [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+    [DefaultDllImportSearchPaths(SearchPath)]
     internal static partial int XWingKeypair(Span<byte> publicKey, nint secretKey);
 
 
@@ -330,7 +332,7 @@ internal static partial class NativeMethods
     /// <returns><c>0</c> on success.</returns>
     [LibraryImport(LibraryName, EntryPoint = "crypto_kem_xwing_enc")]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-    [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+    [DefaultDllImportSearchPaths(SearchPath)]
     internal static partial int XWingEncapsulate(Span<byte> ciphertext, Span<byte> sharedSecret, ReadOnlySpan<byte> publicKey);
 
 
@@ -344,6 +346,6 @@ internal static partial class NativeMethods
     /// <returns><c>0</c> on success.</returns>
     [LibraryImport(LibraryName, EntryPoint = "crypto_kem_xwing_dec")]
     [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
-    [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+    [DefaultDllImportSearchPaths(SearchPath)]
     internal static partial int XWingDecapsulate(Span<byte> sharedSecret, ReadOnlySpan<byte> ciphertext, nint secretKey);
 }
